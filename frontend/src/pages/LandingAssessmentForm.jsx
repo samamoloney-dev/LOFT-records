@@ -9,6 +9,7 @@ import { PrintButton } from '../components/PrintButton';
 import { openPrintWindow } from '../lib/print';
 import { buildLandingAssessmentHtml } from '../lib/printBuilders';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
+import { DateInput } from '../components/DateInput';
 
 const ADMIN_ROLES = ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN', 'ALTERNATE'];
 const OBSERVATION_COUNT = 4;
@@ -73,7 +74,7 @@ function ObservationSector({ index, value, disabled, onChange }) {
     <div className="card">
       <div style={{ fontWeight: 500, marginBottom: 6 }}>Sector {index + 1}</div>
       <div className="grid2">
-        <div className="field"><label>Date</label><input type="date" disabled={disabled} value={date} onChange={(e) => setDate(e.target.value)} onBlur={() => update('date', date)} /></div>
+        <div className="field"><label>Date</label><DateInput disabled={disabled} value={date} onChange={(e) => setDate(e.target.value)} onBlur={() => update('date', date)} /></div>
         <div className="field"><label>Route</label><input disabled={disabled} value={route} onChange={(e) => setRoute(e.target.value)} onBlur={() => update('route', route)} /></div>
       </div>
     </div>
@@ -104,7 +105,7 @@ function DemonstrationSector({ index, value, disabled, onChange }) {
     <div className="card">
       <div style={{ fontWeight: 500, marginBottom: 6 }}>Flight {index + 1}</div>
       <div className="grid2">
-        <div className="field"><label>Date</label><input type="date" disabled={disabled} value={date} onChange={(e) => setDate(e.target.value)} onBlur={() => update('date', date)} /></div>
+        <div className="field"><label>Date</label><DateInput disabled={disabled} value={date} onChange={(e) => setDate(e.target.value)} onBlur={() => update('date', date)} /></div>
         <div className="field"><label>Airport</label><input disabled={disabled} value={airport} onChange={(e) => setAirport(e.target.value)} onBlur={() => update('airport', airport)} /></div>
       </div>
       <div className="grid2">
@@ -278,8 +279,8 @@ export function LandingAssessmentForm({ traineeId, fleet }) {
               </div>
               <div className="field">
                 <label>Date</label>
-                <input
-                  type="date" disabled={locked} value={form.releaseDate || ''}
+                <DateInput
+                  disabled={locked} value={form.releaseDate || ''}
                   onChange={(e) => setData((d) => ({ ...d, form: { ...d.form, releaseDate: e.target.value } }))}
                   onBlur={() => save({ releaseDate: form.releaseDate })}
                 />

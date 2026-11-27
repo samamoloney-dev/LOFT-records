@@ -24,6 +24,7 @@ import { competencyStatus } from '../lib/dueStatus';
 import { compressImage } from '../lib/imageCompress';
 import { printCrewFile } from '../lib/printCrewFile';
 import { viewPdf } from '../lib/pdf';
+import { DateInput } from '../components/DateInput';
 
 const FLEETS = ['DASH_8', 'FOKKER_100', 'METRO_23', 'CA_DASH_8', 'CA_FOKKER_100'];
 // Narrower than ADMIN_ROLES (excludes Alternate) - only these three can
@@ -161,7 +162,7 @@ function CrewInfoEditor({ member, onSaved }) {
       {isPilot && (
         <div className="field">
           <label>Initial Check to Line date</label>
-          <input type="date" value={form.lineCheckAnchorDate} onChange={(e) => setForm({ ...form, lineCheckAnchorDate: e.target.value })} />
+          <DateInput value={form.lineCheckAnchorDate} onChange={(e) => setForm({ ...form, lineCheckAnchorDate: e.target.value })} />
           <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>Their Line Check is due 365 days on from this date, then each year on that anniversary - and never more than 365 days after their last completed Line Check.</div>
         </div>
       )}
@@ -174,7 +175,7 @@ function CrewInfoEditor({ member, onSaved }) {
         // something that isn't really a recurrent completion.
         <div className="field">
           <label>Initial Check to Line date</label>
-          <input type="date" value={form.seedLineCheckDate} onChange={(e) => setForm({ ...form, seedLineCheckDate: e.target.value })} />
+          <DateInput value={form.seedLineCheckDate} onChange={(e) => setForm({ ...form, seedLineCheckDate: e.target.value })} />
           <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>Their Line Check will be due 365 days from this date, until a real Line Check is completed.</div>
         </div>
       )}
@@ -286,7 +287,7 @@ function PlannedDateEditor({ crewMemberId, checkKey, plannedDate, onSaved, disab
   return (
     <div>
       <label style={{ display: 'block', fontSize: 10, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 2 }}>Plan a date</label>
-      <input type="date" value={value} disabled={disabled} onChange={(e) => setValue(e.target.value)} onBlur={commit} style={{ fontSize: 11, padding: '4px 6px' }} />
+      <DateInput value={value} disabled={disabled} onChange={(e) => setValue(e.target.value)} onBlur={commit} style={{ fontSize: 11, padding: '4px 6px' }} />
     </div>
   );
 }
@@ -342,7 +343,7 @@ function MedicalBox({ medical, onUpdate, disabled }) {
       <DueBadge label="Medical" info={{ dueDate: medical.dueDate, status, completedDate: medical.completedDate, plannedDate: medical.plannedDate }} />
       <div style={{ marginTop: 4 }}>
         <label style={{ display: 'block', fontSize: 10, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 2 }}>Plan a date</label>
-        <input type="date" value={value} disabled={disabled} onChange={(e) => setValue(e.target.value)} onBlur={savePlanned} style={{ fontSize: 11, padding: '4px 6px' }} />
+        <DateInput value={value} disabled={disabled} onChange={(e) => setValue(e.target.value)} onBlur={savePlanned} style={{ fontSize: 11, padding: '4px 6px' }} />
       </div>
     </div>
   );
@@ -897,16 +898,16 @@ function CompetencyRow({ c, onUpdate, onDelete, unlocked, setUnlocked, archived 
           <div className="grid2" style={{ marginTop: 8 }}>
             <div className="field" style={{ margin: 0 }}>
               <label>Completed date</label>
-              <input type="date" disabled={datesLocked} defaultValue={c.completedDate || ''} onBlur={(e) => onUpdate(c, { completedDate: e.target.value || null })} />
+              <DateInput disabled={datesLocked} defaultValue={c.completedDate || ''} onBlur={(e) => onUpdate(c, { completedDate: e.target.value || null })} />
             </div>
             <div className="field" style={{ margin: 0 }}>
               <label>Due date</label>
-              <input type="date" disabled={datesLocked} defaultValue={c.dueDate || ''} onBlur={(e) => onUpdate(c, { dueDate: e.target.value || null })} />
+              <DateInput disabled={datesLocked} defaultValue={c.dueDate || ''} onBlur={(e) => onUpdate(c, { dueDate: e.target.value || null })} />
             </div>
           </div>
           <div className="field" style={{ marginTop: 8, marginBottom: 0 }}>
             <label>Planned date</label>
-            <input type="date" disabled={datesLocked} defaultValue={c.plannedDate || ''} onBlur={(e) => onUpdate(c, { plannedDate: e.target.value || null })} />
+            <DateInput disabled={datesLocked} defaultValue={c.plannedDate || ''} onBlur={(e) => onUpdate(c, { plannedDate: e.target.value || null })} />
           </div>
           {/* Not gated by datesLocked like the fields above - the backend
               doesn't lock this behind the once-saved HOTC/HOFO-only rule
@@ -1084,16 +1085,16 @@ function AddAdHocCompetency({ onAdd }) {
       <div className="grid2">
         <div className="field" style={{ margin: 0 }}>
           <label>Completed date</label>
-          <input type="date" disabled={busy} value={completedDate} onChange={(e) => setCompletedDate(e.target.value)} />
+          <DateInput disabled={busy} value={completedDate} onChange={(e) => setCompletedDate(e.target.value)} />
         </div>
         <div className="field" style={{ margin: 0 }}>
           <label>Due date</label>
-          <input type="date" disabled={busy} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          <DateInput disabled={busy} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         </div>
       </div>
       <div className="field" style={{ marginTop: 8 }}>
         <label>Planned date</label>
-        <input type="date" disabled={busy} value={plannedDate} onChange={(e) => setPlannedDate(e.target.value)} />
+        <DateInput disabled={busy} value={plannedDate} onChange={(e) => setPlannedDate(e.target.value)} />
       </div>
       {error && <div className="error-text">{error}</div>}
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>

@@ -3,6 +3,7 @@ const express = require('express');
 const { listCrewWithCurrency } = require('./crew');
 const { competencyExportItems } = require('./users');
 const { courseCodeMap } = require('./course-codes');
+const { localDateString } = require('../lib/currency');
 
 const router = express.Router();
 
@@ -54,9 +55,10 @@ function codeFor(label, codeMap) {
   return { code: (letters + 'XXXXXXX').slice(0, 7), codeIsSet: false };
 }
 
-// ISO calendar date (YYYY-MM-DD) exactly as the CSV export writes it.
+// ISO calendar date (YYYY-MM-DD) exactly as the CSV export writes it: the Perth
+// calendar day, which is also the day the overdue rule goes by.
 function isoDate(value) {
-  return value ? new Date(value).toISOString().slice(0, 10) : null;
+  return value ? localDateString(new Date(value)) : null;
 }
 
 // A once-off item (Life Jacket Training: "once completed it is not required to

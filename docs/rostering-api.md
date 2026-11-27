@@ -50,7 +50,9 @@ The key opens this one read-only endpoint and nothing else.
 }
 ```
 
-One row per person per competency. Dates are `YYYY-MM-DD` (never `dd/mm/yyyy`).
+One row per person per competency. Dates are `YYYY-MM-DD` (never `dd/mm/yyyy`),
+Perth calendar days. An item is **valid for the whole of its `dueDate`** and
+becomes overdue at midnight (Perth) as that day ends.
 
 | Field | Meaning |
 | --- | --- |

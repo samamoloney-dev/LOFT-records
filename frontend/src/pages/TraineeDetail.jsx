@@ -13,6 +13,7 @@ import { ClearanceTab } from './ClearanceTab';
 import { ArchiveButton } from '../components/ArchiveButton';
 import { TabBar } from '../components/TabBar';
 import { formatFleet, formatTraineeRole } from '../lib/format';
+import { DateInput } from '../components/DateInput';
 
 const ADMIN_ROLES = ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN', 'ALTERNATE'];
 
@@ -253,7 +254,7 @@ function FlightsTab({ traineeId, trainee, flights, onFlightsChange, ctlCompleted
           <form onSubmit={createFlight} style={{ display: 'flex', gap: 8, marginBottom: 12, alignItems: 'flex-end' }}>
             <div className="field" style={{ margin: 0, flex: 1 }}>
               <label>Date</label>
-              <input type="date" value={newFlightDate} onChange={(e) => setNewFlightDate(e.target.value)} required />
+              <DateInput value={newFlightDate} onChange={(e) => setNewFlightDate(e.target.value)} required />
             </div>
             {!isCabinAttendant && (
               <div className="field" style={{ margin: 0, width: 100 }}>

@@ -17,6 +17,7 @@ import { visibleCheckFormItems } from '../lib/checkFormItems';
 import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
+import { DateInput } from '../components/DateInput';
 
 const VARIANT_LABELS = { PC: 'Proficiency Check', IPC_PC: 'IPC and Proficiency Check' };
 const AIRCRAFT_TYPES = ['Fokker 100', 'Dash 8', 'Metro'];
@@ -626,7 +627,7 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
             {crewMemberId
               ? <div className="field"><label>Candidate</label><input value={newForm.name} disabled /></div>
               : <div className="field"><label>Candidate name</label><input value={newForm.name} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} required /></div>}
-            <div className="field"><label>Date</label><input type="date" value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} /></div>
+            <div className="field"><label>Date</label><DateInput value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} /></div>
           </div>
           <div className="grid2">
             <div className="field"><label>Assessor(s)</label><input value={newForm.assessor} onChange={(e) => setNewForm({ ...newForm, assessor: e.target.value })} /></div>

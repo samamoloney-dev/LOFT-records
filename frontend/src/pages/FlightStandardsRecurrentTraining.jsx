@@ -15,6 +15,7 @@ import { visibleCheckFormItems } from '../lib/checkFormItems';
 import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
+import { DateInput } from '../components/DateInput';
 
 const emptyDetails = () => ({ name: '', date: '', assessorId: '', assessor: '', assessorArn: '', items: {}, comments: '', assessorSig: '', candidateSig: '' });
 const emptyNewForm = () => ({ ...emptyDetails(), assignedTo: '' });
@@ -258,7 +259,7 @@ export function FlightStandardsRecurrentTraining({ archived = false, crewMemberI
             {crewMemberId
               ? <div className="field"><label>Candidate</label><input value={newForm.name} disabled /></div>
               : <div className="field"><label>Candidate name</label><input value={newForm.name} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} required /></div>}
-            <div className="field"><label>Date</label><input type="date" value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} /></div>
+            <div className="field"><label>Date</label><DateInput value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} /></div>
           </div>
           <AssignedToPicker
             value={newForm.assignedTo}

@@ -12,6 +12,7 @@ import { openPrintWindow } from '../lib/print';
 import { buildCtlFormHtml } from '../lib/printBuilders';
 import { visibleCheckFormItems } from '../lib/checkFormItems';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
+import { DateInput } from '../components/DateInput';
 
 // Check to Line Preparation Checklist, from SA_541 Cabin Crew Dash 8 Line
 // Training Record.
@@ -80,7 +81,7 @@ function SectorFields({ label, value, progressiveLabel, disabled, onChange }) {
       <div className="grid2">
         <div className="field">
           <label>Date</label>
-          <input type="date" disabled={disabled} value={date} onChange={(e) => setDate(e.target.value)} onBlur={() => update('date', date)} />
+          <DateInput disabled={disabled} value={date} onChange={(e) => setDate(e.target.value)} onBlur={() => update('date', date)} />
         </div>
         <div className="field">
           <label>Flight time (this flight)</label>

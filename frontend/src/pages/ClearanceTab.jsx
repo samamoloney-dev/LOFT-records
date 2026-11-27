@@ -4,6 +4,7 @@ import { formatDate } from '../lib/format';
 import { useAuth } from '../context/AuthContext';
 import { PinSignature } from '../components/PinSignature';
 import { perthToday } from '../lib/localDate';
+import { DateInput } from '../components/DateInput';
 
 // Signing off a clearance stage mirrors an actual FSM/HOFO signature on the
 // paper form, so it's restricted tighter than the rest of this admin-only
@@ -87,7 +88,7 @@ function StageFields({ isPilot, stage, details, onChange }) {
               {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </div>
-          <div className="field"><label>Date</label><input type="date" value={details.date} onChange={(e) => set({ date: e.target.value })} /></div>
+          <div className="field"><label>Date</label><DateInput value={details.date} onChange={(e) => set({ date: e.target.value })} /></div>
         </div>
         <div className="field">
           <label>Cleared for Supervised Line Training (LOFT) as</label>
@@ -114,7 +115,7 @@ function StageFields({ isPilot, stage, details, onChange }) {
           <label>Cleared as a line pilot in the following capacity</label>
           <CheckboxGroup options={Object.keys(CAPACITY_LABELS)} labels={CAPACITY_LABELS} value={details.capacities} onChange={(v) => set({ capacities: v })} />
         </div>
-        <div className="field"><label>Check to Line date</label><input type="date" value={details.checkToLineDate} onChange={(e) => set({ checkToLineDate: e.target.value })} /></div>
+        <div className="field"><label>Check to Line date</label><DateInput value={details.checkToLineDate} onChange={(e) => set({ checkToLineDate: e.target.value })} /></div>
         <div className="field">
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
             <input type="checkbox" style={{ width: 'auto' }} checked={details.restrictionsNil} onChange={(e) => set({ restrictionsNil: e.target.checked, restrictions: e.target.checked ? [] : details.restrictions })} />
@@ -156,7 +157,7 @@ function StageFields({ isPilot, stage, details, onChange }) {
             {Object.entries(CA_FLEET_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </div>
-        <div className="field"><label>Check to Line date</label><input type="date" value={details.checkToLineDate} onChange={(e) => set({ checkToLineDate: e.target.value })} /></div>
+        <div className="field"><label>Check to Line date</label><DateInput value={details.checkToLineDate} onChange={(e) => set({ checkToLineDate: e.target.value })} /></div>
       </div>
     );
   }
@@ -170,7 +171,7 @@ function StageFields({ isPilot, stage, details, onChange }) {
             {Object.entries(CA_FLEET_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </div>
-        <div className="field"><label>Date</label><input type="date" value={details.date} onChange={(e) => set({ date: e.target.value })} /></div>
+        <div className="field"><label>Date</label><DateInput value={details.date} onChange={(e) => set({ date: e.target.value })} /></div>
       </div>
     );
   }
@@ -315,7 +316,7 @@ export function ClearanceTab({ member, apiBase }) {
           <StageFields isPilot={isPilot} stage={stage} details={details} onChange={setDetails} />
           <div className="field">
             <label>Signed date</label>
-            <input type="date" value={signedAtDate} max={perthToday()} onChange={(e) => setSignedAtDate(e.target.value)} />
+            <DateInput value={signedAtDate} max={perthToday()} onChange={(e) => setSignedAtDate(e.target.value)} />
             <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
               Defaults to today - backdate this if this stage already happened and you're entering it for initial setup.
             </div>

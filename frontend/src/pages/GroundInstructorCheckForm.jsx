@@ -13,6 +13,7 @@ import { buildGroundInstructorCheckHtml } from '../lib/printBuilders';
 import { visibleCheckFormItems } from '../lib/checkFormItems';
 import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
+import { DateInput } from '../components/DateInput';
 
 const COURSE_TITLES = ['Emergency procedures', 'PMI', 'Ground school'];
 
@@ -26,7 +27,7 @@ function DateField({ value, disabled, onCommit }) {
   const [local, setLocal] = useState(value || '');
   useEffect(() => { setLocal(value || ''); }, [value]);
   return (
-    <input type="date" disabled={disabled} value={local} onChange={(e) => setLocal(e.target.value)} onBlur={() => onCommit(local)} />
+    <DateInput disabled={disabled} value={local} onChange={(e) => setLocal(e.target.value)} onBlur={() => onCommit(local)} />
   );
 }
 

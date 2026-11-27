@@ -16,6 +16,7 @@ import { visibleCheckFormItems } from '../lib/checkFormItems';
 import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
+import { DateInput } from '../components/DateInput';
 
 // Cabin attendants only ever fly Fokker 100 or Dash 8 - Metro 23 is a
 // pilot-only fleet (there's no CA_METRO), so it never belongs in this list.
@@ -200,8 +201,8 @@ export function CaChecks({ archived = false, crewMemberId, crewMemberName, fleet
                   committed once editing is done) fixes it without that.
                   key={selected.id} forces a fresh mount (and fresh
                   defaultValue) when switching to a different check. */}
-              <input
-                type="date" disabled={!!selected.completedAt} defaultValue={d.date || ''} key={selected.id}
+              <DateInput
+                disabled={!!selected.completedAt} defaultValue={d.date || ''} key={selected.id}
                 onBlur={(e) => { if (e.target.value !== (d.date || '')) patchDetails(selected, { date: e.target.value }); }}
               />
             </div>
@@ -361,7 +362,7 @@ export function CaChecks({ archived = false, crewMemberId, crewMemberName, fleet
             {crewMemberId
               ? <div className="field"><label>Candidate</label><input value={newForm.name} disabled /></div>
               : <div className="field"><label>Candidate name</label><input value={newForm.name} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} required /></div>}
-            <div className="field"><label>Date</label><input type="date" value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} /></div>
+            <div className="field"><label>Date</label><DateInput value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} /></div>
           </div>
           <AssignedToPicker
             value={newForm.assignedTo}

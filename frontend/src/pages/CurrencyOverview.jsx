@@ -8,6 +8,7 @@ import { ExportCsvButton } from '../components/ExportCsvButton';
 import { openPrintWindow } from '../lib/print';
 import { buildCurrencyOverviewHtml } from '../lib/printBuilders';
 import { downloadCsv } from '../lib/exportCsv';
+import { perthDay, daysUntilDue } from '../lib/localDate';
 import { BulkImportCompetencies } from './BulkImportCompetencies';
 
 // Overdue and not-yet-completed rank above the three graduated advance-
@@ -93,12 +94,7 @@ function FilterBar({ options, value, onChange }) {
 // Calendar-day difference (not a 24h-period count), so a due date later
 // today still reads as "due today" rather than "overdue" or "-1 days".
 function daysToExpiry(dueDate) {
-  if (!dueDate) return null;
-  const due = new Date(dueDate);
-  const today = new Date();
-  const dueDay = Date.UTC(due.getFullYear(), due.getMonth(), due.getDate());
-  const todayDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
-  return Math.round((dueDay - todayDay) / (24 * 60 * 60 * 1000));
+  return dueDate ? daysUntilDue(dueDate) : null;
 }
 
 function expiryText(dueDate) {
@@ -365,7 +361,8 @@ export function CurrencyOverview() {
   // display format, so whatever imports this file can't misparse it as
   // mm/dd/yyyy regardless of its own locale settings.
   function exportCsv() {
-    const isoDate = (value) => (value ? new Date(value).toISOString().slice(0, 10) : '');
+    // The Perth calendar day, the same day the screens and the overdue rule use.
+    const isoDate = (value) => (value ? perthDay(value) : '');
     // Planned Date/Reason appended at the end (existing columns kept in
     // place) per the operator's explicit request - a compliance record of
     // why an expired item is overdue and when it's planned to be cleared,

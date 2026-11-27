@@ -13,6 +13,18 @@ export function perthToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: OPERATOR_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
+// The Perth calendar day of a stored date or time, as YYYY-MM-DD.
+export function perthDay(value) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: OPERATOR_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
+}
+
+// Calendar days from today until a due date: 0 = due today, negative = overdue.
+// An item is valid for the whole of its due date and turns overdue at midnight
+// Perth time (mirrors backend/src/lib/currency.js daysUntil).
+export function daysUntilDue(dueDate) {
+  return Math.round((Date.parse(perthDay(dueDate)) - Date.parse(perthToday())) / 86400000);
+}
+
 // Turns whatever a spreadsheet cell holds into YYYY-MM-DD: a real date cell (a
 // Date), an ISO or Australian day/month/year text date ("05/03/2026" is 5 March,
 // never 3 May), or blank (undefined). Anything unreadable is passed through

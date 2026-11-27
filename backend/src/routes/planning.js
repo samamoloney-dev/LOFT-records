@@ -6,7 +6,7 @@ const { requireAuth } = require('../middleware/auth');
 const { ADMIN_ROLES, requireRole } = require('../middleware/roles');
 const { logAction } = require('../lib/audit');
 const { listCrewWithCurrency } = require('./crew');
-const { addMonths } = require('../lib/currency');
+const { addMonths, daysUntil } = require('../lib/currency');
 
 const router = express.Router();
 
@@ -175,7 +175,8 @@ router.get('/ipc-pc-spacing', async (req, res) => {
       const earlierTime = Math.min(ipcTime, pcTime);
       const laterTime = Math.max(ipcTime, pcTime);
       chainBreachDate = addMonths(new Date(earlierTime), 8);
-      chainBreach = laterTime > chainBreachDate.getTime();
+      // The last day of the window still counts (see currency.js daysUntil).
+      chainBreach = daysUntil(chainBreachDate, new Date(laterTime)) < 0;
       nextDeadline = nextChainDeadline(new Date(earlierTime), new Date(laterTime));
     } else if (lastIpc || lastPc) {
       // Only one check type on file yet (e.g. a new hire's qualifying IPC,
@@ -191,7 +192,7 @@ router.get('/ipc-pc-spacing', async (req, res) => {
     // this is a third, additional safeguard specific to the IPC's own Part
     // 61 recency.
     const ipcHardDeadline = lastIpc ? endOfMonthAfter(new Date(lastIpc), 12) : null;
-    const ipcHardBreach = !!(ipcHardDeadline && new Date() > ipcHardDeadline);
+    const ipcHardBreach = !!(ipcHardDeadline && daysUntil(ipcHardDeadline) < 0);
 
     return {
       crewMemberId: m.id,

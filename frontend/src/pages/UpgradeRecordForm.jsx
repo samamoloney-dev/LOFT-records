@@ -16,6 +16,7 @@ import { visibleCheckFormItems } from '../lib/checkFormItems';
 import { PersonnelCompetencyCheckEditor } from './PersonnelCompetencyCheckForm';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
+import { DateInput } from '../components/DateInput';
 
 // One tab per "page" of the paper upgrade package, same idea as the LOFT
 // package's own tab bar - Briefing, (Simulator, Training Captain only, see
@@ -291,11 +292,11 @@ function FlightRow({ flight, disabled, trainerOptions, isCabinAttendant, onChang
         </select>
       </div>
       {isCabinAttendant ? (
-        <div className="field" style={{ margin: 0, marginBottom: 10 }}><label>Date</label><input type="date" value={local.date} disabled={disabled} onChange={(e) => set('date', e.target.value)} onBlur={commit} /></div>
+        <div className="field" style={{ margin: 0, marginBottom: 10 }}><label>Date</label><DateInput value={local.date} disabled={disabled} onChange={(e) => set('date', e.target.value)} onBlur={commit} /></div>
       ) : (
         <>
           <div className="grid2">
-            <div className="field" style={{ margin: 0 }}><label>Date</label><input type="date" value={local.date} disabled={disabled} onChange={(e) => set('date', e.target.value)} onBlur={commit} /></div>
+            <div className="field" style={{ margin: 0 }}><label>Date</label><DateInput value={local.date} disabled={disabled} onChange={(e) => set('date', e.target.value)} onBlur={commit} /></div>
             <div className="field" style={{ margin: 0 }}><label>Route</label><input value={local.route} disabled={disabled} onChange={(e) => set('route', e.target.value)} onBlur={commit} /></div>
           </div>
           <div className="grid2">
@@ -782,7 +783,7 @@ export function UpgradeRecordForm({ variant, crewMemberId, crewMemberName, fleet
 
       {canStartNew && creating && (
         <form className="card" onSubmit={createCheck}>
-          <div className="field"><label>Date</label><input type="date" value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} /></div>
+          <div className="field"><label>Date</label><DateInput value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} /></div>
           <UpgradeAssessorPicker value={newForm.assignedTo} fleet={fleet} onAssign={(s) => setNewForm((f) => ({ ...f, assignedTo: s?.id || '' }))} />
           <button type="submit" className="primary">Create upgrade record</button>
         </form>

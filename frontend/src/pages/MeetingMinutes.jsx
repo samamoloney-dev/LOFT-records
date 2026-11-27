@@ -8,6 +8,7 @@ import { AutoTextarea } from '../components/AutoTextarea';
 import { openPrintWindow, section } from '../lib/print';
 import { ensureReferenceDocs } from '../lib/referenceDocs';
 import { formLine } from '../lib/printBuilders';
+import { DateInput } from '../components/DateInput';
 
 const ADMIN_ROLES = ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN', 'ALTERNATE'];
 
@@ -242,7 +243,7 @@ function MinutesDetail() {
           <SectionField label="Avsafe #" value={form.avsafeNumber} onChange={(v) => setForm({ ...form, avsafeNumber: v })} disabled={!canEdit} />
           <div className="field">
             <label>Date</label>
-            <input type="date" value={form.meetingDate ? form.meetingDate.slice(0, 10) : ''} disabled={!canEdit} onChange={(e) => setForm({ ...form, meetingDate: e.target.value })} />
+            <DateInput value={form.meetingDate ? form.meetingDate.slice(0, 10) : ''} disabled={!canEdit} onChange={(e) => setForm({ ...form, meetingDate: e.target.value })} />
           </div>
         </div>
         <SectionField label="Attendance Register" value={form.attendanceRegister} onChange={(v) => setForm({ ...form, attendanceRegister: v })} disabled={!canEdit} big />

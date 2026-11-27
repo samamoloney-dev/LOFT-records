@@ -67,15 +67,30 @@ const IMPORTANT_DAYS = 10;
 const DUE_SOON_DAYS = 30;
 const APPROACHING_DAYS = 45;
 
-// Classifies a due date relative to today.
-function statusFor(dueDate) {
-  if (!dueDate) return 'overdue'; // never completed - treat as immediately due
-  const today = new Date();
-  if (today > dueDate) return 'overdue';
-  if (today >= addDays(dueDate, -IMPORTANT_DAYS)) return 'important';
-  if (today >= addDays(dueDate, -DUE_SOON_DAYS)) return 'due_soon';
-  if (today >= addDays(dueDate, -APPROACHING_DAYS)) return 'approaching';
+// Due dates are calendar days, not moments. Per the operator's rule an item is
+// valid for the whole of its due date and becomes overdue at midnight (Perth) as
+// that day ends. So the comparison is between the two Perth calendar days: how
+// many days from today until the due day (0 = due today, negative = overdue).
+// This holds for both kinds of value stored: a plain date (read as midnight UTC,
+// which is 8am Perth on that same day) and a real completion time rolled forward.
+// (Comparing exact moments used to turn date-only items overdue at 8am Perth on
+// the due date itself.)
+function daysUntil(dueDate, now = new Date()) {
+  return Math.round((Date.parse(localDateString(new Date(dueDate))) - Date.parse(localDateString(now))) / DAY_MS);
+}
+
+function bandFor(days) {
+  if (days < 0) return 'overdue';
+  if (days <= IMPORTANT_DAYS) return 'important';
+  if (days <= DUE_SOON_DAYS) return 'due_soon';
+  if (days <= APPROACHING_DAYS) return 'approaching';
   return 'ok';
+}
+
+// Classifies a due date relative to today.
+function statusFor(dueDate, now = new Date()) {
+  if (!dueDate) return 'overdue'; // never completed - treat as immediately due
+  return bandFor(daysUntil(dueDate, now));
 }
 
 // Competencies (Dangerous Goods etc.) have a straight due date rather than
@@ -84,15 +99,9 @@ function statusFor(dueDate) {
 // (rather than a computed rule like statusFor above) since it needs to run
 // server-side for the crew list's urgentItems (see crew.js). Same
 // important/due_soon/approaching bands as statusFor, for consistency.
-function competencyStatus(dueDate) {
+function competencyStatus(dueDate, now = new Date()) {
   if (!dueDate) return 'not_completed'; // never completed - distinct from a lapsed renewal
-  const due = new Date(dueDate);
-  const today = new Date();
-  if (today > due) return 'overdue';
-  if (today >= addDays(due, -IMPORTANT_DAYS)) return 'important';
-  if (today >= addDays(due, -DUE_SOON_DAYS)) return 'due_soon';
-  if (today >= addDays(due, -APPROACHING_DAYS)) return 'approaching';
-  return 'ok';
+  return bandFor(daysUntil(dueDate, now));
 }
 
 // The operator (Skippers Aviation) is based in Perth, Western Australia
@@ -115,4 +124,4 @@ function localDateString(instant = new Date(), timeZone = OPERATOR_TIMEZONE) {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
 }
 
-module.exports = { addDays, addMonths, nextDueRolling, pilotLineCheckDue, statusFor, competencyStatus, localDateString };
+module.exports = { addDays, addMonths, nextDueRolling, pilotLineCheckDue, statusFor, competencyStatus, daysUntil, localDateString };

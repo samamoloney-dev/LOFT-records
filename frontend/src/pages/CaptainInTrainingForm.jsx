@@ -12,6 +12,7 @@ import { formatDate, formatUserRole } from '../lib/format';
 import { visibleCheckFormItems } from '../lib/checkFormItems';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
+import { DateInput } from '../components/DateInput';
 
 // Captain in Training upgrade assessments (SA 567 Preliminary, SA 568
 // Final) - assigned ad hoc when a First Officer is upgrading to Captain,
@@ -344,7 +345,7 @@ export function CaptainInTrainingForm({ variant, crewMemberId, traineeId, crewMe
 
       {!archived && creating && (
         <form className="card" onSubmit={createCheck}>
-          <div className="field"><label>Date</label><input type="date" value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} /></div>
+          <div className="field"><label>Date</label><DateInput value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} /></div>
           <AssignedToPicker value={newForm.assignedTo} accessType="IPC" fleet={fleet} onAssign={(s) => setNewForm((f) => ({ ...f, assignedTo: s?.id || '' }))} />
           <button type="submit" className="primary">Create check record</button>
         </form>

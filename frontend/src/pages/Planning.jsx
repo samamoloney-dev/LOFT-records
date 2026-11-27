@@ -4,6 +4,8 @@ import { api } from '../api/client';
 import { formatDate, formatFleet, formatTraineeRole } from '../lib/format';
 import { AssignedToPicker } from '../components/AssignedToPicker';
 import { DueBadge } from '../components/DueBadge';
+import { perthDay } from '../lib/localDate';
+import { DateInput } from '../components/DateInput';
 
 // Maps a crew_planned_checks check_key to the CHECK_ACCESS_TYPES value
 // AssignedToPicker/isEligibleForCheck expect (see
@@ -115,7 +117,7 @@ function PlannedChecksSection() {
           <div className="grid2">
             <div className="field" style={{ margin: 0 }}>
               <label>Planned date</label>
-              <input type="date" defaultValue={r.plannedDate || ''} onBlur={(e) => updateDate(r, e.target.value)} />
+              <DateInput defaultValue={r.plannedDate || ''} onBlur={(e) => updateDate(r, e.target.value)} />
             </div>
             <AssignedToPicker
               value={r.assignedTo}
@@ -228,7 +230,7 @@ function OtherPlanningItemsSection() {
       {showForm && (
         <form className="card" onSubmit={handleSubmit}>
           <div className="field"><label>Title</label><input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></div>
-          <div className="field"><label>Planned date (optional)</label><input type="date" value={form.plannedDate} onChange={(e) => setForm({ ...form, plannedDate: e.target.value })} /></div>
+          <div className="field"><label>Planned date (optional)</label><DateInput value={form.plannedDate} onChange={(e) => setForm({ ...form, plannedDate: e.target.value })} /></div>
           <div className="field"><label>Notes (optional)</label><textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} style={{ minHeight: 60 }} /></div>
           <button type="submit" className="primary">{editingId ? 'Save changes' : 'Add'}</button>
         </form>
@@ -285,7 +287,8 @@ function organisedLabel(item) {
 // A pilot planned past this date would have a real gap in valid Part 121
 // proficiency check coverage before the planned date is even reached.
 function exceedsLimit(item, nextDeadline) {
-  return !!(item?.plannedDate && nextDeadline && new Date(item.plannedDate) > new Date(nextDeadline));
+  // Compared as calendar days: planning for the deadline day itself is in time.
+  return !!(item?.plannedDate && nextDeadline && perthDay(item.plannedDate) > perthDay(nextDeadline));
 }
 
 // Maps this tab's field names to the crew_planned_checks check_key the
@@ -497,8 +500,7 @@ function IpcPcSpacingSection() {
                           <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 4 }}>IPC valid to {formatDate(r.ipcHardDeadline)} (CASR 61.880)</div>
                         )}
                         <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 6 }}>Plan next for</div>
-                        <input
-                          type="date"
+                        <DateInput
                           defaultValue={r.ipc?.plannedDate ? r.ipc.plannedDate.slice(0, 10) : ''}
                           disabled={savingPlanKey === `${r.crewMemberId}-ipc`}
                           onBlur={(e) => {
@@ -521,8 +523,7 @@ function IpcPcSpacingSection() {
                         <DueBadge label="PC" info={r.pc} />
                         {pcOrganised && <div style={{ fontSize: 10.5, color: pcOrganised.color, marginTop: 4 }}>{pcOrganised.text}</div>}
                         <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 6 }}>Plan next for</div>
-                        <input
-                          type="date"
+                        <DateInput
                           defaultValue={r.pc?.plannedDate ? r.pc.plannedDate.slice(0, 10) : ''}
                           disabled={savingPlanKey === `${r.crewMemberId}-pc`}
                           onBlur={(e) => {

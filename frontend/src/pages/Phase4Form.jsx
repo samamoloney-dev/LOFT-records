@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useOptimisticSave } from '../lib/optimisticSave';
 import { formatDate } from '../lib/format';
 import { PinSignature } from '../components/PinSignature';
+import { DateInput } from '../components/DateInput';
 
 const STATUSES = [
   { value: 'SATISFACTORY', label: '✓' },
@@ -58,7 +59,7 @@ function SectorFields({ label, value, disabled, onChange }) {
       <div className="grid2">
         <div className="field">
           <label>Date</label>
-          <input type="date" disabled={disabled} value={date} onChange={(e) => setDate(e.target.value)} onBlur={() => update('date', date)} />
+          <DateInput disabled={disabled} value={date} onChange={(e) => setDate(e.target.value)} onBlur={() => update('date', date)} />
         </div>
         <div className="field">
           <label>Flight time (this flight)</label>

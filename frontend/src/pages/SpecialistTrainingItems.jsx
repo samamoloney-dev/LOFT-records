@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { compressImage } from '../lib/imageCompress';
 import { formatDate } from '../lib/format';
+import { DateInput } from '../components/DateInput';
 
 const emptyForm = () => ({ name: '', completedDate: '', notes: '' });
 
@@ -120,7 +121,7 @@ export function SpecialistTrainingItems({ crewMemberId, crewArchived }) {
       {creating && (
         <form className="card" onSubmit={createItem}>
           <div className="field"><label>Name</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Water Survival Course" required /></div>
-          <div className="field"><label>Completed date</label><input type="date" value={form.completedDate} onChange={(e) => setForm({ ...form, completedDate: e.target.value })} /></div>
+          <div className="field"><label>Completed date</label><DateInput value={form.completedDate} onChange={(e) => setForm({ ...form, completedDate: e.target.value })} /></div>
           <div className="field"><label>Notes</label><textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} style={{ minHeight: 60 }} /></div>
           <button type="submit" className="primary">Add training</button>
         </form>
@@ -147,7 +148,7 @@ export function SpecialistTrainingItems({ crewMemberId, crewArchived }) {
                   timestamp (e.g. 2026-01-15T00:00:00.000Z) - a date input
                   only accepts the plain yyyy-mm-dd prefix, same fix used
                   elsewhere in the app (see Planning.jsx's plannedDate). */}
-              <input type="date" disabled={crewArchived} defaultValue={item.completedDate ? item.completedDate.slice(0, 10) : ''} onBlur={(e) => updateItem(item, { completedDate: e.target.value || null })} />
+              <DateInput disabled={crewArchived} defaultValue={item.completedDate ? item.completedDate.slice(0, 10) : ''} onBlur={(e) => updateItem(item, { completedDate: e.target.value || null })} />
             </div>
           </div>
           <div className="field">

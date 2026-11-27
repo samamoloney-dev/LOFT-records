@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { formatDate } from '../lib/format';
 import { viewFile } from '../lib/pdf';
 import { perthToday } from '../lib/localDate';
+import { DateInput } from './DateInput';
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -142,7 +143,7 @@ export function StaffDocuments({ userId, title, description, kind }) {
           {dated && (
             <div className="field" style={{ margin: 0 }}>
               <label htmlFor={`sd-date-${kind || "x"}-${userId}`}>Date completed</label>
-              <input id={`sd-date-${kind || "x"}-${userId}`} type="date" max={todayIso()} value={docDate} disabled={busy} onChange={(e) => setDocDate(e.target.value)} />
+              <DateInput id={`sd-date-${kind || "x"}-${userId}`} max={todayIso()} value={docDate} disabled={busy} onChange={(e) => setDocDate(e.target.value)} />
             </div>
           )}
           <div className="field" style={{ margin: 0 }}>

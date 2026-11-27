@@ -10,6 +10,7 @@ import { formatUserRole, formatDate } from '../lib/format';
 import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
+import { DateInput } from '../components/DateInput';
 
 // Only HOTC, HOFO, Flight Ops Admin and Alternate can add a new check
 // record - mirrors backend/src/routes/checks.js POST /.
@@ -292,7 +293,7 @@ export function SafetyEquipmentCheckForm({ configKey, crewMemberId, crewMemberNa
         <form className="card" onSubmit={createCheck}>
           <div className="grid2">
             <div className="field"><label>Candidate</label><input value={crewMemberName} disabled /></div>
-            <div className="field"><label>Date</label><input type="date" value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} /></div>
+            <div className="field"><label>Date</label><DateInput value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} /></div>
           </div>
           <AssignedToPicker
             value={newForm.assignedTo}

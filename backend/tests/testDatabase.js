@@ -20,6 +20,9 @@ export function testDatabaseSettings() {
     throw new Error(`Refusing to run tests: "${url.hostname}/${database}" is not a local test database. Tests erase data.`);
   }
   for (const [key, value] of Object.entries(settings)) process.env[key] = value;
+  // The live server runs on UTC, which decides how stored dates are read back.
+  // Tests run the same way whatever this computer's own time zone is.
+  process.env.TZ = 'UTC';
   // Uploads must never go to real file storage from a test run.
   // Set to empty rather than removed: the server's own start-up reads any local
   // .env file and fills in settings that are missing, but leaves existing ones.

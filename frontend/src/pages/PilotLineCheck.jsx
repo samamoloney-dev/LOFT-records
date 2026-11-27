@@ -17,6 +17,7 @@ import { visibleCheckFormItems } from '../lib/checkFormItems';
 import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
+import { DateInput } from '../components/DateInput';
 
 // Recurring pilot Line Check (SA_490 - 365 days from the initial Check to
 // Line date, then every 365 days after - see backend/src/lib/currency.js).
@@ -479,7 +480,7 @@ export function PilotLineCheck({ crewMemberId, crewMemberName, archived = false,
             />
           )}
           <div className="grid2">
-            <div className="field"><label>Date</label><input type="date" value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} required /></div>
+            <div className="field"><label>Date</label><DateInput value={newForm.date} onChange={(e) => setNewForm({ ...newForm, date: e.target.value })} required /></div>
             <div className="field">
               <label>Aircraft type</label>
               <select value={newForm.actype} onChange={(e) => setNewForm({ ...newForm, actype: e.target.value })}>

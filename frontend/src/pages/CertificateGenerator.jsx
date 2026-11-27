@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { openCertificateWindow } from '../lib/print';
 import { buildCertificateHtml } from '../lib/printBuilders';
 import { perthToday } from '../lib/localDate';
+import { DateInput } from '../components/DateInput';
 
 const todayIso = () => perthToday();
 
@@ -73,10 +74,10 @@ export function CertificateGenerator() {
           </div>
         </div>
         <div className="grid2">
-          <div className="field"><label>Valid From</label><input type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></div>
+          <div className="field"><label>Valid From</label><DateInput value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></div>
           <div className="field">
             <label>Expiry (Valid To)</label>
-            <input type="date" value={validTo} disabled={noExpiry} onChange={(e) => setValidTo(e.target.value)} />
+            <DateInput value={validTo} disabled={noExpiry} onChange={(e) => setValidTo(e.target.value)} />
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 12, cursor: 'pointer' }}>
               <input
                 type="checkbox" style={{ width: 'auto' }} checked={noExpiry}

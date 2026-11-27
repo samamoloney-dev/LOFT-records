@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { crewLinkForItem } from '../lib/checkNav';
 import { SyllabusPicker } from '../components/SyllabusPicker';
 import { BulkImportCrew } from './BulkImportCrew';
+import { DateInput } from '../components/DateInput';
 
 const FLEETS = ['FOKKER_100', 'DASH_8', 'METRO_23', 'CA_DASH_8', 'CA_FOKKER_100'];
 
@@ -251,16 +252,16 @@ function CrewRoster({ type }) {
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0.75rem 0 0.25rem' }}>
             Seed dates - leave blank if not yet current on an item. These start the anniversary clock.
           </div>
-          <div className="field"><label>Last Emergency Procedures check date</label><input type="date" value={form.lastEpDate} onChange={(e) => setForm({ ...form, lastEpDate: e.target.value })} /></div>
+          <div className="field"><label>Last Emergency Procedures check date</label><DateInput value={form.lastEpDate} onChange={(e) => setForm({ ...form, lastEpDate: e.target.value })} /></div>
           {type === 'PILOT' ? (
             <>
               <div className="grid2">
-                <div className="field"><label>Last IPC date</label><input type="date" value={form.lastIpcDate} onChange={(e) => setForm({ ...form, lastIpcDate: e.target.value })} /></div>
-                <div className="field"><label>Last Proficiency Check date</label><input type="date" value={form.lastPcDate} onChange={(e) => setForm({ ...form, lastPcDate: e.target.value })} /></div>
+                <div className="field"><label>Last IPC date</label><DateInput value={form.lastIpcDate} onChange={(e) => setForm({ ...form, lastIpcDate: e.target.value })} /></div>
+                <div className="field"><label>Last Proficiency Check date</label><DateInput value={form.lastPcDate} onChange={(e) => setForm({ ...form, lastPcDate: e.target.value })} /></div>
               </div>
               <div className="field">
                 <label>Initial Check to Line date</label>
-                <input type="date" value={form.lineCheckAnchorDate} onChange={(e) => setForm({ ...form, lineCheckAnchorDate: e.target.value })} />
+                <DateInput value={form.lineCheckAnchorDate} onChange={(e) => setForm({ ...form, lineCheckAnchorDate: e.target.value })} />
                 <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>Their Line Check will always be due 365 days on from this date, then every 365 days after.</div>
               </div>
               <div className="field">
@@ -272,7 +273,7 @@ function CrewRoster({ type }) {
               </div>
             </>
           ) : (
-            <div className="field"><label>Last Line Check date</label><input type="date" value={form.lastLineCheckDate} onChange={(e) => setForm({ ...form, lastLineCheckDate: e.target.value })} /></div>
+            <div className="field"><label>Last Line Check date</label><DateInput value={form.lastLineCheckDate} onChange={(e) => setForm({ ...form, lastLineCheckDate: e.target.value })} /></div>
           )}
           <button type="submit" className="primary">Add to Crew roster</button>
         </form>

@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { CONTINUOUS_IMPROVEMENT_ROLES } from '../lib/roles';
 import { formatDate } from '../lib/format';
+import { DateInput } from '../components/DateInput';
 
 const RANGE_OPTIONS = [
   { key: '12m', label: 'Last 12 months' },
@@ -107,7 +108,7 @@ function AddStandaloneEntry({ questions, onAdded }) {
       </div>
       <div className="field">
         <label>Date</label>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={busy} />
+        <DateInput value={date} onChange={(e) => setDate(e.target.value)} disabled={busy} />
       </div>
       {questions.map((q) => (
         <div key={q.id} style={{ marginBottom: 14 }}>
@@ -295,11 +296,11 @@ export function ContinuousImprovement() {
         <div className="grid2">
           <div className="field" style={{ margin: 0 }}>
             <label>Or a custom date range — from</label>
-            <input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
+            <DateInput value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
           </div>
           <div className="field" style={{ margin: 0 }}>
             <label>To</label>
-            <input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
+            <DateInput value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
           </div>
         </div>
         <div className="grid2" style={{ marginTop: 10 }}>

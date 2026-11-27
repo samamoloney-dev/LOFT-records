@@ -1,6 +1,10 @@
--- Follow-up clear-out: trainees were still showing up after the previous
--- wipe (likely added again while trying the app out before this deploy
--- landed). Cascades to flights, check_to_line_forms, syllabus_progress,
--- flight_syllabus_progress, ground_school_progress, phase4_assessment via
--- existing ON DELETE CASCADE foreign keys - same as the 0019 wipe.
-DELETE FROM trainees;
+-- Intentionally empty (27/11/2026).
+--
+-- This was a one-off clear-out of trial data, run on the live system before it
+-- went into real use. It only removed or reset records - it created and changed
+-- no tables or rules. Its statements were removed so that it can never erase
+-- anything again, and so that a new, empty copy of the system can be built (most
+-- of these clear-outs aborted unless the operator's own account already existed).
+--
+-- Keep this file and its name: databases that already ran it record it by name
+-- and skip it. The original statements remain in the Git history.

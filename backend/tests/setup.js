@@ -1,42 +1,50 @@
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import dotenv from 'dotenv';
+import { beforeEach } from 'vitest';
+import { testDatabaseSettings } from './testDatabase.js';
+
+// Must run before anything connects: points at the local test database only.
+testDatabaseSettings();
+
+const { default: pool } = await import('../db/pool.js');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.join(__dirname, '..', '.env.test') });
-
-import fs from 'fs';
-import { beforeEach } from 'vitest';
-import pool from '../db/pool.js';
-
 const migrationsDir = path.join(__dirname, '..', 'db', 'migrations');
-const migrationFiles = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
 
-let migrated = false;
-
-async function resetDatabase() {
-  if (!migrated) {
-    const { rows } = await pool.query(`
-      SELECT 1 FROM information_schema.tables WHERE table_name = 'users'
-    `);
-    if (rows.length === 0) {
-      for (const file of migrationFiles) {
-        const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
-        await pool.query(sql);
-      }
+// Builds the database as a deployment does (db/migrate.js): every migration in
+// order, each in its own transaction, recorded as applied.
+async function migrate() {
+  await pool.query('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())');
+  const { rows } = await pool.query('SELECT name FROM schema_migrations');
+  const applied = new Set(rows.map((r) => r.name));
+  const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
+  for (const file of files) {
+    if (applied.has(file)) continue;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(fs.readFileSync(path.join(migrationsDir, file), 'utf8'));
+      await client.query('INSERT INTO schema_migrations (name) VALUES ($1)', [file]);
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw new Error(`Migration ${file} failed: ${err.message}`);
+    } finally {
+      client.release();
     }
-    migrated = true;
-  } else {
-    await pool.query(`
-      TRUNCATE TABLE audit_log, checks, check_to_line_forms, phase_completions,
-        flight_syllabus_progress, syllabus_category_notes, phase4_assessments,
-        ground_school_progress, ground_school_items, ground_school_category_notes,
-        flights, syllabus_progress, syllabus_items, trainees, users
-      RESTART IDENTITY CASCADE;
-    `);
   }
 }
 
+let migrated = false;
+
 beforeEach(async () => {
-  await resetDatabase();
+  if (!migrated) {
+    await migrate();
+    migrated = true;
+  }
+  // Every test starts with no people or records. CASCADE also empties whatever
+  // hangs off these; the lists that migrations fill (competency types, form
+  // items and so on) are left in place.
+  await pool.query('TRUNCATE TABLE audit_log, checks, trainees, crew_members, users, syllabus_items, ground_school_items RESTART IDENTITY CASCADE');
 });

@@ -22,7 +22,9 @@ describe('role rules (docs/project-brief.md Section 4)', () => {
     expect(forbiddenEdit.status).toBe(403);
   });
 
-  it('does not let HOTC override the Training Captain lock on a flight', async () => {
+  // Admins keep an override on purpose: otherwise a flight left open by someone
+  // no longer around would block that trainee's next flight for good.
+  it('lets an admin override the Training Captain lock on a flight', async () => {
     await createUser({ email: 'tc3@test.local', role: 'TRAINING_CAPTAIN' });
     await createUser({ email: 'hotc3@test.local', role: 'HOTC' });
     const trainee = await createTrainee({});
@@ -33,8 +35,9 @@ describe('role rules (docs/project-brief.md Section 4)', () => {
 
     const hotcAgent = request.agent(app);
     await loginAgent(hotcAgent, 'hotc3@test.local');
-    const res = await hotcAgent.patch(`/api/flights/${created.body.id}`).send({ debriefComments: 'override attempt' });
-    expect(res.status).toBe(403);
+    const res = await hotcAgent.patch(`/api/flights/${created.body.id}`).send({ debriefComments: 'admin correction' });
+    expect(res.status).toBe(200);
+    expect(res.body.debriefComments).toBe('admin correction');
   });
 
   it('does not erase other flight fields when only the rating is updated', async () => {
@@ -104,30 +107,39 @@ describe('role rules (docs/project-brief.md Section 4)', () => {
       const res = await agent.post('/api/flights').send({ traineeId: pilot.id, date: '2026-01-01', hours: 1 });
       expect(res.status).toBe(201);
     }
-    for (const role of ['CA_TRAINER', 'CA_CHECKER']) {
-      const agent = request.agent(app);
-      await loginAgent(agent, `${role.toLowerCase()}.creator@test.local`);
-      const res = await agent.post('/api/flights').send({ traineeId: cabinAttendant.id, date: '2026-01-01', hours: 1 });
-      expect(res.status).toBe(201);
-    }
+    // Cabin attendant flights are one at a time: the open one has to be
+    // completed before anyone can add the next.
+    const caTrainer = request.agent(app);
+    await loginAgent(caTrainer, 'ca_trainer.creator@test.local');
+    const caChecker = request.agent(app);
+    await loginAgent(caChecker, 'ca_checker.creator@test.local');
+    const flight = { traineeId: cabinAttendant.id, date: '2026-01-01', hours: 1 };
+
+    const first = await caTrainer.post('/api/flights').send(flight);
+    expect(first.status).toBe(201);
+    expect((await caChecker.post('/api/flights').send(flight)).status).toBe(409);
+    expect((await caTrainer.post(`/api/flights/${first.body.id}/finalize`)).status).toBe(200);
+    expect((await caChecker.post('/api/flights').send(flight)).status).toBe(201);
   });
 
-  it('still blocks Trainee and CC from creating flights', async () => {
+  it('lets a Check Captain create flights, but not a trainee or a Ground Instructor', async () => {
     await createUser({ email: 'trainee.creator@test.local', role: 'TRAINEE' });
+    await createUser({ email: 'gi.creator@test.local', role: 'GROUND_INSTRUCTOR' });
     await createUser({ email: 'cc.creator@test.local', role: 'CC' });
     const trainee = await createTrainee({});
 
-    for (const email of ['trainee.creator@test.local', 'cc.creator@test.local']) {
+    const expected = { 'trainee.creator@test.local': 403, 'gi.creator@test.local': 403, 'cc.creator@test.local': 201 };
+    for (const [email, status] of Object.entries(expected)) {
       const agent = request.agent(app);
       await loginAgent(agent, email);
       const res = await agent.post('/api/flights').send({ traineeId: trainee.id, date: '2026-01-01', hours: 1 });
-      expect(res.status).toBe(403);
+      expect(res.status, email).toBe(status);
     }
   });
 
-  it('locks a flight to its creator regardless of role, even against another HOTC', async () => {
+  it('locks a flight to its creator against any other non-admin, whatever their role', async () => {
     await createUser({ email: 'hotc.owner@test.local', role: 'HOTC' });
-    await createUser({ email: 'hotc.other@test.local', role: 'HOTC' });
+    await createUser({ email: 'examiner.other@test.local', role: 'EXAMINER' });
     const trainee = await createTrainee({});
 
     const ownerAgent = request.agent(app);
@@ -136,7 +148,7 @@ describe('role rules (docs/project-brief.md Section 4)', () => {
     expect(created.status).toBe(201);
 
     const otherAgent = request.agent(app);
-    await loginAgent(otherAgent, 'hotc.other@test.local');
+    await loginAgent(otherAgent, 'examiner.other@test.local');
     const res = await otherAgent.patch(`/api/flights/${created.body.id}`).send({ debriefComments: 'not mine to edit' });
     expect(res.status).toBe(403);
   });
@@ -185,8 +197,9 @@ describe('role rules (docs/project-brief.md Section 4)', () => {
     expect(deleted.status).toBe(204);
   });
 
-  it('requires and records a name when signing off a syllabus item', async () => {
-    await createUser({ email: 'tc.signoff@test.local', role: 'TRAINING_CAPTAIN' });
+  it('records who signed off a syllabus item: the chosen trainer, otherwise whoever is signed in', async () => {
+    await createUser({ name: 'Signed In Trainer', email: 'tc.signoff@test.local', role: 'TRAINING_CAPTAIN' });
+    const other = await createUser({ name: 'TC Jones', email: 'tc.jones@test.local', role: 'TRAINING_CAPTAIN' });
     const trainee = await createTrainee({});
     const syllabusItem = await pool.query(
       `INSERT INTO syllabus_items (fleet, role_scope, phase, category, section, description, required)
@@ -196,14 +209,23 @@ describe('role rules (docs/project-brief.md Section 4)', () => {
     const agent = request.agent(app);
     await loginAgent(agent, 'tc.signoff@test.local');
 
-    const missingName = await agent.post(`/api/syllabus/trainee/${trainee.id}/complete`).send({
+    const byDefault = await agent.post(`/api/syllabus/trainee/${trainee.id}/complete`).send({
       syllabusItemId: syllabusItem.rows[0].id,
+      // A typed name is never trusted - the name comes from the staff record.
+      signedOffByName: 'Somebody Else',
     });
-    expect(missingName.status).toBe(400);
+    expect(byDefault.status).toBe(200);
+    expect(byDefault.body.signedOffByName).toBe('Signed In Trainer');
+
+    const unknown = await agent.post(`/api/syllabus/trainee/${trainee.id}/complete`).send({
+      syllabusItemId: syllabusItem.rows[0].id,
+      signedOffBy: '00000000-0000-0000-0000-000000000000',
+    });
+    expect(unknown.status).toBe(400);
 
     const signedOff = await agent.post(`/api/syllabus/trainee/${trainee.id}/complete`).send({
       syllabusItemId: syllabusItem.rows[0].id,
-      signedOffByName: 'TC Jones',
+      signedOffBy: other.id,
     });
     expect(signedOff.status).toBe(200);
     expect(signedOff.body.signedOffByName).toBe('TC Jones');

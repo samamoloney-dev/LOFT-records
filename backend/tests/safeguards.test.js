@@ -111,6 +111,39 @@ describe('crew files and medicals', () => {
     expect((await upload(PDF)).status).toBe(201);
   });
 
+  // The list used to leave "reason" out, so the screen sent it back blank on
+  // the next save and the saved reason was lost.
+  it('returns the saved reason, so saving the row again keeps it', async () => {
+    const hotc = await signedIn('HOTC', 'hotc@test.local');
+    const pilot = await addPilot(hotc.agent);
+    const list = async () => (await hotc.agent.get(`/api/crew/${pilot.id}/competencies`)).body;
+    // What the screen does: send the row it was given back, with one change.
+    const resend = (row, change) => ({
+      completedDate: row.completedDate, dueDate: row.dueDate, plannedDate: row.plannedDate,
+      na: row.na || false, courseSent: row.courseSent || false, reason: row.reason || null, ...change,
+    });
+
+    // Any ordinary course from the list (not one with its own date rules).
+    const catalog = (await list()).find((c) => c.competencyTypeId && !['Medical', 'Refresher Training'].includes(c.name));
+    expect(catalog).toBeDefined();
+    const catalogUrl = `/api/crew/${pilot.id}/competencies/${catalog.competencyTypeId}`;
+    expect((await hotc.agent.put(catalogUrl).send({ completedDate: '2024-03-05', dueDate: '2026-03-05', reason: 'Sick Leave' })).status).toBe(200);
+    let row = (await list()).find((c) => c.name === catalog.name);
+    expect(row.reason).toBe('Sick Leave');
+    expect((await hotc.agent.put(catalogUrl).send(resend(row, { plannedDate: '2026-12-01' }))).status).toBe(200);
+    row = (await list()).find((c) => c.name === catalog.name);
+    expect(row.reason).toBe('Sick Leave');
+
+    // One-off competencies come from the second half of the same list.
+    const added = await hotc.agent.post(`/api/crew/${pilot.id}/competencies/ad-hoc`).send({ name: 'One-off course', completedDate: '2024-03-05', dueDate: '2025-03-05', reason: 'Personal Leave' });
+    expect(added.status).toBe(201);
+    row = (await list()).find((c) => c.name === 'One-off course');
+    expect(row.reason).toBe('Personal Leave');
+    const url = `/api/crew/${pilot.id}/competencies/ad-hoc/${row.id}`;
+    expect((await hotc.agent.put(url).send({ name: row.name, completedDate: row.completedDate, dueDate: row.dueDate, plannedDate: '2026-12-01', reason: row.reason || null })).status).toBe(200);
+    expect((await list()).find((c) => c.name === 'One-off course').reason).toBe('Personal Leave');
+  });
+
   it('clears the planned medical date when the medical is renewed', async () => {
     const hotc = await signedIn('HOTC', 'hotc@test.local');
     const pilot = await addPilot(hotc.agent);

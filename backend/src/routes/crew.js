@@ -1636,8 +1636,10 @@ router.get('/:id/competencies', async (req, res) => {
   // competency_types rows. Sorted to the end (sort_order 9999) rather than
   // interleaved with the real catalog order.
   const { rows } = await pool.query(
+    // reason must come back with the row: the screen sends the whole row again
+    // on every save, so a field left out here is saved back as blank.
     `SELECT * FROM (
-       SELECT ct.sort_order, ct.created_at, ct.id AS competency_type_id, NULL::uuid AS id, ct.name, cc.completed_date, cc.due_date, cc.planned_date, COALESCE(cc.na, false) AS na, COALESCE(cc.course_sent, false) AS course_sent
+       SELECT ct.sort_order, ct.created_at, ct.id AS competency_type_id, NULL::uuid AS id, ct.name, cc.completed_date, cc.due_date, cc.planned_date, COALESCE(cc.na, false) AS na, COALESCE(cc.course_sent, false) AS course_sent, cc.reason
        FROM competency_types ct
        LEFT JOIN crew_competencies cc ON cc.competency_type_id = ct.id AND cc.crew_member_id = $1
        WHERE ct.archived = false AND (ct.applies_to IS NULL OR ct.applies_to = $2)
@@ -1646,7 +1648,7 @@ router.get('/:id/competencies', async (req, res) => {
            SELECT 1 FROM crew_members cm JOIN users u ON u.id = cm.user_id WHERE cm.id = $1 AND u.role = ANY(ct.staff_roles)
          ))
        UNION ALL
-       SELECT 9999 AS sort_order, cc.created_at, NULL::uuid AS competency_type_id, cc.id, cc.name, cc.completed_date, cc.due_date, cc.planned_date, COALESCE(cc.na, false) AS na, false AS course_sent
+       SELECT 9999 AS sort_order, cc.created_at, NULL::uuid AS competency_type_id, cc.id, cc.name, cc.completed_date, cc.due_date, cc.planned_date, COALESCE(cc.na, false) AS na, false AS course_sent, cc.reason
        FROM crew_competencies cc
        WHERE cc.crew_member_id = $1 AND cc.competency_type_id IS NULL AND cc.archived = false
      ) combined

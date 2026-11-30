@@ -76,6 +76,90 @@ describe('completed checks', () => {
   });
 });
 
+describe('amending the date on an open form', () => {
+  async function openCheck(hotc, examiner, checkType = 'RECURRENT_SIMULATOR') {
+    const res = await hotc.agent.post('/api/checks').send({ checkType, appliesTo: 'PILOT', assignedTo: examiner.user.id, details: { variant: 'IPC_PC', name: 'Test Candidate', date: '2026-03-01' } });
+    expect(res.status).toBe(201);
+    return res.body;
+  }
+
+  it('is for HOTC, HOFO, Flight Ops Admin and the Safety Manager only', async () => {
+    const hotc = await signedIn('HOTC', 'hotc@test.local');
+    const examiner = await signedIn('EXAMINER', 'ex@test.local');
+    const check = await openCheck(hotc, examiner);
+    const url = `/api/checks/${check.id}/date`;
+    for (const [i, role] of ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN', 'SAFETY_MANAGER'].entries()) {
+      const who = await signedIn(role, `amend${i}@test.local`);
+      expect((await who.agent.patch(url).send({ date: `2026-03-0${i + 2}` })).status, role).toBe(200);
+      expect((await who.agent.get('/api/checks/open-dates')).body.map((c) => c.id), role).toContain(check.id);
+    }
+    const alternate = await signedIn('ALTERNATE', 'alt@test.local');
+    for (const who of [alternate, examiner]) {
+      expect((await who.agent.patch(url).send({ date: '2026-03-20' })).status).toBe(403);
+      expect((await who.agent.get('/api/checks/open-dates')).status).toBe(403);
+    }
+  });
+
+  it('lets Flight Ops Admin change the date without opening the form up to them', async () => {
+    const hotc = await signedIn('HOTC', 'hotc@test.local');
+    const examiner = await signedIn('EXAMINER', 'ex@test.local');
+    const flightOps = await signedIn('FLIGHT_OPS_ADMIN', 'fo@test.local');
+    const check = await openCheck(hotc, examiner);
+    expect((await flightOps.agent.patch(`/api/checks/${check.id}/date`).send({ date: '2026-03-09' })).status).toBe(200);
+    expect((await flightOps.agent.get(`/api/checks/${check.id}`)).status).toBe(403);
+    expect((await flightOps.agent.patch(`/api/checks/${check.id}`).send({ result: 'PASS' })).status).toBe(403);
+    const listed = (await flightOps.agent.get('/api/checks/open-dates')).body.find((c) => c.id === check.id);
+    expect(Object.keys(listed).sort()).toEqual(['appliesTo', 'assessor', 'date', 'id', 'label', 'name']);
+  });
+
+  it('refuses impossible dates, finalised forms, and unknown forms', async () => {
+    const hotc = await signedIn('HOTC', 'hotc@test.local');
+    const examiner = await signedIn('EXAMINER', 'ex@test.local');
+    const check = await openCheck(hotc, examiner);
+    const url = `/api/checks/${check.id}/date`;
+    for (const date of ['2026-04-31', '31/03/2026', '', '20226-03-01']) {
+      expect((await hotc.agent.patch(url).send({ date })).status, date).toBe(400);
+    }
+    expect((await hotc.agent.patch('/api/checks/00000000-0000-0000-0000-000000000000/date').send({ date: '2026-03-09' })).status).toBe(404);
+    expect((await examiner.agent.patch(`/api/checks/${check.id}`).send({ result: 'PASS', completedAt: '2026-03-01' })).status).toBe(200);
+    expect((await hotc.agent.patch(url).send({ date: '2026-03-09' })).status).toBe(409);
+    expect((await hotc.agent.get('/api/checks/open-dates')).body.map((c) => c.id)).not.toContain(check.id);
+  });
+
+  // The examiner's screen was opened before the date was changed and still
+  // holds the old one.
+  it('is not undone by a screen that was already open', async () => {
+    const hotc = await signedIn('HOTC', 'hotc@test.local');
+    const examiner = await signedIn('EXAMINER', 'ex@test.local');
+    const check = await openCheck(hotc, examiner);
+    const url = `/api/checks/${check.id}`;
+    expect((await hotc.agent.patch(`${url}/date`).send({ date: '2026-03-15' })).status).toBe(200);
+
+    const save = await examiner.agent.patch(url).send({ details: { ...check.details, examinerComments: 'typed on the old screen' } });
+    expect(save.status).toBe(200);
+    expect(save.body.details.date).toBe('2026-03-15');
+    expect(save.body.details.examinerComments).toBe('typed on the old screen');
+    expect(save.body.details.dateAmended.to).toBe('2026-03-15');
+
+    const done = await examiner.agent.patch(url).send({ result: 'PASS', completedAt: check.details.date });
+    expect(done.status).toBe(200);
+    expect(done.body.completedAt.slice(0, 10)).toBe('2026-03-15');
+
+    // Once finalised, an admin's own correction is taken as sent.
+    const fix = await hotc.agent.patch(url).send({ completedAt: '2026-03-16', details: { date: '2026-03-16' } });
+    expect(fix.body.completedAt.slice(0, 10)).toBe('2026-03-16');
+    expect(fix.body.details.date).toBe('2026-03-16');
+  });
+
+  it('keeps a form with a future amended date from being completed', async () => {
+    const hotc = await signedIn('HOTC', 'hotc@test.local');
+    const examiner = await signedIn('EXAMINER', 'ex@test.local');
+    const check = await openCheck(hotc, examiner);
+    expect((await hotc.agent.patch(`/api/checks/${check.id}/date`).send({ date: '2099-01-01' })).status).toBe(200);
+    expect((await examiner.agent.patch(`/api/checks/${check.id}`).send({ result: 'PASS', completedAt: '2026-03-01' })).status).toBe(400);
+  });
+});
+
 describe('trainee records', () => {
   it('shows a trainee login only its own record, and keeps editing to admins', async () => {
     const mine = await createTrainee({ lastName: 'Mine' });

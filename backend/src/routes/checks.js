@@ -3,7 +3,7 @@ const { z } = require('zod');
 const pool = require('../../db/pool');
 const { rowToCamel, parsePgArray } = require('../../db/serialize');
 const { requireAuth } = require('../middleware/auth');
-const { canAccessChecks, isAdmin, UPGRADE_CHECKER_ROLES, UPGRADE_VARIANTS, PERSONNEL_AIR_COMPETENCY_SECTION } = require('../middleware/roles');
+const { canAccessChecks, isAdmin, requireRole, UPGRADE_CHECKER_ROLES, UPGRADE_VARIANTS, PERSONNEL_AIR_COMPETENCY_SECTION } = require('../middleware/roles');
 const { baseFleet } = require('../lib/fleetOrder');
 const { storeInline, resolveInline, isPointer } = require('../lib/fileStore');
 const { resolveAssignee } = require('../lib/assignee');
@@ -458,6 +458,78 @@ router.get('/assigned-to-me', async (req, res) => {
   res.json({ total, tops, tabs });
 });
 
+// Amending the date on a form that has not been finalised: HOTC, HOFO and
+// Flight Ops Admin (the Safety Manager counts as HOTC - see middleware/auth.js).
+// Deliberately its own pair of routes: it lets these roles correct the DATE of
+// any open form without opening the form up to them - Flight Ops Admin still
+// cannot view, fill in or complete a check.
+const DATE_AMEND_ROLES = ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN'];
+
+// Just enough to find an open form and see its date - no form contents.
+router.get('/open-dates', requireRole(...DATE_AMEND_ROLES), async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT c.id, c.check_type, c.details, c.crew_member_name, c.assigned_to_name, c.applies_to,
+            t.first_name AS trainee_first_name, t.last_name AS trainee_last_name
+     FROM checks c
+     LEFT JOIN crew_members cm ON cm.id = c.crew_member_id
+     LEFT JOIN trainees t ON t.id = c.trainee_id
+     WHERE c.completed_at IS NULL AND c.archived = false AND COALESCE(cm.archived, false) = false
+     ORDER BY c.created_at DESC`,
+  );
+  res.json(rows.map((r) => ({
+    id: r.id,
+    label: alertLabelFor(r.check_type, r.details),
+    name: r.crew_member_name || r.details?.name || [r.trainee_first_name, r.trainee_last_name].filter(Boolean).join(' ') || 'Unlinked candidate',
+    assessor: r.assigned_to_name || r.details?.assessor || r.details?.examinerName || '',
+    appliesTo: r.applies_to,
+    date: r.details?.date || '',
+  })));
+});
+
+const amendDateSchema = z.object({
+  // A real calendar day (31 April is refused). A future date is allowed here -
+  // an open form's date is also when the check is scheduled; completing a check
+  // with a future date is refused separately.
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(
+    (v) => isPlausibleDate(v) && !Number.isNaN(Date.parse(v)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v,
+  ),
+});
+
+router.patch('/:id/date', requireRole(...DATE_AMEND_ROLES), async (req, res) => {
+  const parsed = amendDateSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Enter a valid date' });
+  const { date } = parsed.data;
+
+  const { rows } = await pool.query('SELECT * FROM checks WHERE id = $1', [req.params.id]);
+  if (rows.length === 0) return res.status(404).json({ error: 'Not found' });
+  const existing = rowToCamel(rows[0]);
+  const finalised = 'This form has been finalised, so its date can no longer be amended here';
+  if (existing.completedAt) return res.status(409).json({ error: finalised });
+  if (existing.archived) return res.status(403).json({ error: 'This form is archived' });
+  if (existing.crewMemberId && await isCrewMemberArchived(existing.crewMemberId)) {
+    return res.status(403).json({ error: 'This crew member is archived - their records cannot be edited' });
+  }
+
+  const from = existing.details?.date || null;
+  if (from === date) return res.json({ id: existing.id, date, dateAmended: existing.details?.dateAmended || null });
+
+  // dateAmended stays on the form: it shows who changed the date, and stops a
+  // screen that was already open from writing the old date back (see PATCH /:id).
+  const dateAmended = { from, to: date, byId: req.user.id, byName: req.user.name, at: new Date().toISOString() };
+  // Only while still open - the form could be completed between the read above and here.
+  const { rowCount } = await pool.query(
+    'UPDATE checks SET details = details || $2::jsonb WHERE id = $1 AND completed_at IS NULL',
+    [existing.id, JSON.stringify({ date, dateAmended })],
+  );
+  if (rowCount === 0) return res.status(409).json({ error: finalised });
+
+  await logAction({
+    userId: req.user.id, action: 'UPDATE', targetTable: 'checks', targetId: existing.id,
+    description: `Changed the date on the open ${alertLabelFor(existing.checkType, existing.details)} form for ${await checkSubjectName(existing)} from ${from || 'blank'} to ${date}`,
+  });
+  res.json({ id: existing.id, date, dateAmended });
+});
+
 router.get('/:id', async (req, res) => {
   const { rows } = await pool.query('SELECT * FROM checks WHERE id = $1', [req.params.id]);
   if (rows.length === 0) return res.status(404).json({ error: 'Not found' });
@@ -620,6 +692,14 @@ router.patch('/:id', async (req, res) => {
   const parsed = updateSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
   const d = parsed.data;
+  // While a form is open and its date has been amended by an admin, the amended
+  // date is the one that counts: a screen opened before the change would still
+  // send the old date as the completion date. (Upgrade Records complete as of
+  // now rather than the form date, so they are left as sent.)
+  const dateHeld = !existing.completedAt && !!existing.details?.dateAmended;
+  if (dateHeld && d.completedAt && existing.details?.date && existing.checkType !== 'UPGRADE_RECORD') {
+    d.completedAt = existing.details.date;
+  }
   // A check cannot have been completed in the future (a mistyped year on the
   // form's date is the usual cause, and it would make the item read as current).
   if (d.completedAt && isFutureDate(d.completedAt)) {
@@ -673,7 +753,10 @@ router.patch('/:id', async (req, res) => {
   // all with the full image when the stored copy is a pointer to S3.
   let detailsToSave = null;
   if (d.details) {
-    const { licencePhoto: ignoredPhoto, ...incoming } = d.details;
+    // Nor can an ordinary save set or remove the amendment note, or put an old
+    // date back over an amended one (the screen sends its whole copy back).
+    const { licencePhoto: ignoredPhoto, dateAmended: ignoredAmendment, ...incoming } = d.details;
+    if (dateHeld) delete incoming.date;
     detailsToSave = { ...existing.details, ...incoming };
   }
   // SA 538 (FLIGHT_STANDARDS_RECURRENT_TRAINING) has no Pass/Fail - it's

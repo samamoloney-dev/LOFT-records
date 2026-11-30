@@ -18,6 +18,7 @@ import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
 import { DateInput } from '../components/DateInput';
+import { CheckDateAmend } from '../components/CheckDateAmend';
 
 const VARIANT_LABELS = { PC: 'Proficiency Check', IPC_PC: 'IPC and Proficiency Check' };
 const AIRCRAFT_TYPES = ['Fokker 100', 'Dash 8', 'Metro'];
@@ -409,6 +410,7 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
           <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{d.actype || 'No aircraft type'} · {d.date ? formatDate(d.date) : 'No date'} · Assessor: {d.assessor || '—'}</div>
         </div>
 
+        <CheckDateAmend check={selected} setChecks={setChecks} />
         <ReferenceDocLine formKey={d.variant === 'IPC_PC' ? 'IPC' : 'PC'} />
         <div className="card">
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>

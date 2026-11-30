@@ -17,6 +17,7 @@ import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
 import { DateInput } from '../components/DateInput';
+import { CheckDateAmend } from '../components/CheckDateAmend';
 
 const EP_TYPES = ['Theory', 'Metro', 'Dash8', 'Fokker 100'];
 const AIRCRAFT_TYPES = ['Fokker 100', 'Dash 8', 'Metro'];
@@ -186,6 +187,7 @@ export function EpChecks({ appliesTo = 'CABIN_ATTENDANT', archived = false, crew
           </div>
         </div>
 
+        <CheckDateAmend check={selected} setChecks={setChecks} />
         <ReferenceDocLine formKey="EMERGENCY_PROCEDURES" />
         <div className="card">
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>

@@ -61,6 +61,14 @@ export const CHECK_ROLES = ['HOTC', 'HOFO', 'ALTERNATE', 'EXAMINER'];
 // from the page's own access logic the way it once did).
 export const CA_CHECK_ROLES = ['HOTC', 'CA_CHECKER', 'CA_MANAGER'];
 
+// Who may amend the date on a check form that has not been finalised: HOTC, HOFO
+// and Flight Ops Admin (the Safety Manager signs in as HOTC). The server holds
+// the same rule - see backend/src/routes/checks.js PATCH /:id/date.
+const DATE_AMEND_ROLES = ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN'];
+export function canAmendCheckDate(user) {
+  return DATE_AMEND_ROLES.includes(user?.role);
+}
+
 // Whether this user can reach the Checks tab AT ALL - i.e. the union of
 // every per-check-type gate Checks.jsx itself computes (pilot IPC/PC/EP/
 // Line Check/CTL, cabin attendant EP/CTL/Line Check, Ground Instructor/
@@ -78,6 +86,8 @@ export function canAccessChecksTab(user) {
   const hasLineCheckAccess = (user.checkAccess || []).includes('LINE_CHECK');
   const hasCheckToLineAccess = (user.checkAccess || []).includes('CHECK_TO_LINE');
   return CHECK_ROLES.includes(user.role)
+    // Flight Ops Admin conducts no checks, but amends dates on open forms there.
+    || canAmendCheckDate(user)
     || CA_CHECK_ROLES.includes(user.role)
     || isSimulatorOnly
     || hasEpAccess

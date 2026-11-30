@@ -13,6 +13,7 @@ import { visibleCheckFormItems } from '../lib/checkFormItems';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
 import { DateInput } from '../components/DateInput';
+import { CheckDateAmend } from '../components/CheckDateAmend';
 
 // Captain in Training upgrade assessments (SA 567 Preliminary, SA 568
 // Final) - assigned ad hoc when a First Officer is upgrading to Captain,
@@ -272,6 +273,7 @@ export function CaptainInTrainingForm({ variant, crewMemberId, traineeId, crewMe
           <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{d.date ? formatDate(d.date) : 'No date'}</div>
         </div>
 
+        <CheckDateAmend check={selected} setChecks={setChecks} />
         <ReferenceDocLine formKey={`CAPTAIN_IN_TRAINING_${variant}`} />
         <div className="card">
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>

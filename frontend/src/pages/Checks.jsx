@@ -12,8 +12,9 @@ import { FlightStandardsRecurrentTraining } from './FlightStandardsRecurrentTrai
 import { StaffCheckPicker } from '../components/StaffCheckPicker';
 import { TabBar } from '../components/TabBar';
 import { CompletedChecksAlert } from '../components/CompletedChecksAlert';
+import { OpenCheckDates } from '../components/CheckDateAmend';
 import { useAssignedChecks, refreshAssignedChecks } from '../lib/assignedChecks';
-import { CHECK_ROLES, CA_CHECK_ROLES, isGroundInstructorCheckEligible, PERSONNEL_AIR_COMPETENCY_ROLES } from '../lib/roles';
+import { CHECK_ROLES, CA_CHECK_ROLES, canAmendCheckDate, isGroundInstructorCheckEligible, PERSONNEL_AIR_COMPETENCY_ROLES } from '../lib/roles';
 
 const ADMIN_ROLES = ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN', 'ALTERNATE'];
 
@@ -96,11 +97,17 @@ export function Checks() {
   ];
   const [othersTab, setOthersTab] = useState(othersTabs[0]?.key);
 
+  // Bumped when a date is changed from the open-forms list, so whatever form
+  // list is showing below reloads with the new date.
+  const [dateRevision, setDateRevision] = useState(0);
+
   return (
     <div>
       <CompletedChecksAlert />
-      <TabBar tabs={topTabs} active={topTab} onSelect={setTopTab} />
+      {canAmendCheckDate(user) && <OpenCheckDates onChanged={() => setDateRevision((n) => n + 1)} />}
+      {topTabs.length > 0 && <TabBar tabs={topTabs} active={topTab} onSelect={setTopTab} />}
 
+      <div key={dateRevision}>
       {topTab === 'pilots' && canAccessPilots && (
         <div>
           <TabBar tabs={pilotTabs} active={pilotTab} onSelect={setPilotTab} />
@@ -147,6 +154,7 @@ export function Checks() {
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
 import { DateInput } from '../components/DateInput';
+import { CheckDateAmend } from '../components/CheckDateAmend';
 
 const emptyDetails = () => ({ name: '', date: '', assessorId: '', assessor: '', assessorArn: '', items: {}, comments: '', assessorSig: '', candidateSig: '' });
 const emptyNewForm = () => ({ ...emptyDetails(), assignedTo: '' });
@@ -165,6 +166,7 @@ export function FlightStandardsRecurrentTraining({ archived = false, crewMemberI
           </div>
         </div>
 
+        <CheckDateAmend check={selected} setChecks={setChecks} />
         <ReferenceDocLine formKey="FLIGHT_STANDARDS_RECURRENT_TRAINING" />
         <div className="card">
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>

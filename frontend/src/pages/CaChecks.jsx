@@ -17,6 +17,8 @@ import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
 import { DateInput } from '../components/DateInput';
+import { CheckDateAmend } from '../components/CheckDateAmend';
+import { canAmendCheckDate } from '../lib/roles';
 
 // Cabin attendants only ever fly Fokker 100 or Dash 8 - Metro 23 is a
 // pilot-only fleet (there's no CA_METRO), so it never belongs in this list.
@@ -201,14 +203,18 @@ export function CaChecks({ archived = false, crewMemberId, crewMemberName, fleet
                   committed once editing is done) fixes it without that.
                   key={selected.id} forces a fresh mount (and fresh
                   defaultValue) when switching to a different check. */}
+              {/* HOTC, HOFO and Flight Ops Admin change it with "Amend the form
+                  date" below, and once they have, the date is held - an ordinary
+                  save can no longer change it (see CheckDateAmend.jsx). */}
               <DateInput
-                disabled={!!selected.completedAt} defaultValue={d.date || ''} key={selected.id}
+                disabled={!!selected.completedAt || canAmendCheckDate(user) || !!d.dateAmended} defaultValue={d.date || ''} key={`${selected.id}-${d.date || ''}`}
                 onBlur={(e) => { if (e.target.value !== (d.date || '')) patchDetails(selected, { date: e.target.value }); }}
               />
             </div>
           </div>
         </div>
 
+        <CheckDateAmend check={selected} setChecks={setChecks} />
         <ReferenceDocLine formKey="CABIN_ATTENDANT_LINE_CHECK" />
         <div className="card">
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>

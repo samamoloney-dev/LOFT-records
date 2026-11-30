@@ -17,6 +17,7 @@ import { PersonnelCompetencyCheckEditor } from './PersonnelCompetencyCheckForm';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
 import { DateInput } from '../components/DateInput';
+import { CheckDateAmend } from '../components/CheckDateAmend';
 
 // One tab per "page" of the paper upgrade package, same idea as the LOFT
 // package's own tab bar - Briefing, (Simulator, Training Captain only, see
@@ -567,6 +568,7 @@ export function UpgradeRecordForm({ variant, crewMemberId, crewMemberName, fleet
           <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{d.date ? formatDate(d.date) : 'No date'}</div>
         </div>
 
+        <CheckDateAmend check={selected} setChecks={setChecks} />
         <ReferenceDocLine formKey={`UPGRADE_${variant}`} />
         <div className="card">
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>

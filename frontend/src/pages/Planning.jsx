@@ -6,6 +6,7 @@ import { AssignedToPicker } from '../components/AssignedToPicker';
 import { DueBadge } from '../components/DueBadge';
 import { perthDay } from '../lib/localDate';
 import { DateInput } from '../components/DateInput';
+import { TrainingCoordinatorSection } from './TrainingCoordinator';
 
 // Maps a crew_planned_checks check_key to the CHECK_ACCESS_TYPES value
 // AssignedToPicker/isEligibleForCheck expect (see
@@ -581,6 +582,7 @@ const PLANNING_TABS = [
   { key: 'checks', label: 'Planned Checks' },
   { key: 'competencies', label: 'Planned Competencies' },
   { key: 'ipcPcSpacing', label: 'IPC/PC Spacing' },
+  { key: 'coordinator', label: 'Training Coordinator' },
   { key: 'other', label: 'Other Planning Items' },
 ];
 
@@ -589,7 +591,7 @@ export function Planning() {
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 8, marginBottom: '1rem' }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: '1rem' }}>
         {PLANNING_TABS.map((t) => (
           <div
             key={t.key}
@@ -606,6 +608,7 @@ export function Planning() {
       {tab === 'checks' && <PlannedChecksSection />}
       {tab === 'competencies' && <PlannedCompetenciesSection />}
       {tab === 'ipcPcSpacing' && <IpcPcSpacingSection />}
+      {tab === 'coordinator' && <TrainingCoordinatorSection />}
       {tab === 'other' && <OtherPlanningItemsSection />}
     </div>
   );

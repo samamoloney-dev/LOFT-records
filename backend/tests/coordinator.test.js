@@ -218,6 +218,24 @@ describe('pilots in training, overdue pilots and booked dates', () => {
   });
 });
 
+describe('someone leaving', () => {
+  it('plans only what falls due by their last day, and nothing once it has passed', () => {
+    const leaver = pilot('gone', { lastDay: '2027-04-30' });
+    const [only, ...more] = visitsOf(planSimVisits({ today: TODAY, pilots: [leaver] }), 'gone');
+    expect(only.day2 <= '2027-03-10').toBe(true);
+    expect(more).toEqual([]);
+
+    expect(visitsOf(planSimVisits({ today: TODAY, pilots: [{ ...leaver, lastDay: '2026-12-23' }] }), 'gone')).toEqual([]);
+    const past = planSimVisits({ today: TODAY, pilots: [pilot('gone', { ipc: '2025-03-10', pc: '2025-09-10', lastDay: '2026-11-30' })] });
+    expect(past).toEqual({ visits: [], attention: [] });
+  });
+
+  it('marks a booking after their last day', () => {
+    const plan = planSimVisits({ today: TODAY, pilots: [pilot('gone', { lastDay: '2026-12-23', planned: [{ date: '2027-01-12', kind: 'IPC' }] })] });
+    expect(visitsOf(plan, 'gone')[0].pilots[0].afterLastDay).toBe(true);
+  });
+});
+
 async function signedIn(role, email) {
   const user = await createUser({ email, role, name: `${role} user` });
   const agent = request.agent(app);
@@ -346,6 +364,13 @@ describe('coordinator access and saving', () => {
 
     expect((await agent.patch(`/api/coordinator/pilots/${external}`).send({ excluded: false })).status).toBe(200);
     expect(listed((await agent.get('/api/coordinator')).body).length).toBeGreaterThan(0);
+
+    // A last day is kept and returned, and nothing later than it is suggested.
+    const lastDay = addDays(new Date().toISOString().slice(0, 10), 10);
+    expect((await agent.patch(`/api/coordinator/pilots/${external}`).send({ lastDay })).status).toBe(200);
+    const leaving = (await agent.get('/api/coordinator')).body;
+    expect(leaving.pilots.find((p) => p.crewMemberId === external).lastDay).toBe(lastDay);
+    expect(listed(leaving).every((v) => v.day2 <= lastDay)).toBe(true);
   });
 
   it('stores the IPC month as its last day, and picks up either-seat from the staff role', async () => {

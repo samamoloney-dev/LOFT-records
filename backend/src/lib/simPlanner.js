@@ -19,6 +19,8 @@
 //    entered for them.
 //  - Someone left out gets no suggestions and is nobody's partner. Dates already
 //    booked for them still show, as the sim is taken.
+//  - Someone leaving gets only what falls due by their last day, and nothing
+//    once that day has passed.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HORIZON_MONTHS = 12;
@@ -187,6 +189,7 @@ function visitPilot(state, kind, latest, day2) {
     latest: latest || null,
     daysEarly: latest ? diffDays(latest, day2) : null,
     late: !!latest && day2 > latest,
+    afterLastDay: !!state.lastDay && day2 > state.lastDay,
   };
 }
 
@@ -229,7 +232,7 @@ function planSimVisits({ today, pilots, accepted = [] }) {
   const busy = Object.fromEntries(SIM_FLEETS.map((f) => [f, new Set()]));
   const states = pilots
     .filter((p) => SIM_FLEETS.includes(p.fleet))
-    .map((p) => ({ ...p, events: p.events.map((e) => ({ ...e })), fixed: [], covered: new Set(), stopped: !!p.excluded }));
+    .map((p) => ({ ...p, events: p.events.map((e) => ({ ...e })), fixed: [], covered: new Set(), stopped: !!p.excluded || (!!p.lastDay && p.lastDay < today) }));
   const byId = new Map(states.map((s) => [s.id, s]));
   const fixedEntries = [];
   const visits = [];
@@ -293,7 +296,7 @@ function planSimVisits({ today, pilots, accepted = [] }) {
     const needs = states
       .filter((s) => !s.stopped)
       .map((s) => ({ state: s, need: nextNeed(s, today) }))
-      .filter((n) => n.need);
+      .filter((n) => n.need && !(n.state.lastDay && n.need.latest > n.state.lastDay));
     const due = needs
       .filter((n) => n.need.latest <= horizon)
       .sort((a, b) => a.need.latest.localeCompare(b.need.latest) || a.state.name.localeCompare(b.state.name));

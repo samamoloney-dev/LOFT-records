@@ -60,7 +60,8 @@ async function loadPilots(today) {
     ),
     pool.query(
       `SELECT crew_member_id, ${day('ipc_valid_to')} AS ipc_valid_to, ${day('ipc_basis_date')} AS ipc_basis_date,
-              either_seat, ${day('ready_from')} AS ready_from, excluded FROM sim_pilot_settings`,
+              either_seat, ${day('ready_from')} AS ready_from, excluded, ${day('last_day')} AS last_day
+       FROM sim_pilot_settings`,
     ),
   ]);
 
@@ -94,6 +95,7 @@ async function loadPilots(today) {
       training: !!m.currency?.ipc?.trainingGate,
       readyFrom: own.ready_from || null,
       excluded: !!own.excluded,
+      lastDay: own.last_day || null,
       events,
       validTo: ipc.validTo,
       lastIpc: ipc.lastIpc,
@@ -123,7 +125,7 @@ router.get('/', async (req, res) => {
 
   // Pilots who can't be planned at all, ahead of those overdue or without a day.
   const unplanned = pilots
-    .filter((p) => !p.excluded && (!p.fleet || (!p.training && p.events.length === 0)))
+    .filter((p) => !p.excluded && !(p.lastDay && p.lastDay < today) && (!p.fleet || (!p.training && p.events.length === 0)))
     .map((p) => ({ crewMemberId: p.id, name: p.name, fleet: p.fleet, reason: p.fleet ? 'NO_DATES' : 'NO_FLEET', kind: null, latest: null }));
 
   res.json({
@@ -146,6 +148,7 @@ router.get('/', async (req, res) => {
         training: p.training,
         readyFrom: p.readyFrom,
         excluded: p.excluded,
+        lastDay: p.lastDay,
         lastCheck: last?.date || null,
         lastIpc: p.lastIpc,
         ipcValidTo: p.validTo,
@@ -166,6 +169,7 @@ const settingsSchema = z.object({
   eitherSeat: z.boolean().optional(),
   readyFrom: dateString.nullable().optional(),
   excluded: z.boolean().optional(),
+  lastDay: dateString.nullable().optional(),
 }).strict();
 
 router.patch('/pilots/:crewMemberId', async (req, res) => {
@@ -184,6 +188,7 @@ router.patch('/pilots/:crewMemberId', async (req, res) => {
   if (d.eitherSeat !== undefined) changes.either_seat = d.eitherSeat;
   if (d.readyFrom !== undefined) changes.ready_from = d.readyFrom;
   if (d.excluded !== undefined) changes.excluded = d.excluded;
+  if (d.lastDay !== undefined) changes.last_day = d.lastDay;
   const columns = Object.keys(changes);
   if (columns.length === 0) return res.status(400).json({ error: 'Nothing to change' });
 

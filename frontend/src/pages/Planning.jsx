@@ -6,7 +6,7 @@ import { AssignedToPicker } from '../components/AssignedToPicker';
 import { DueBadge } from '../components/DueBadge';
 import { perthDay } from '../lib/localDate';
 import { DateInput } from '../components/DateInput';
-import { TrainingCoordinatorSection } from './TrainingCoordinator';
+import { TrainingCoordinatorSection, FLAG_TEXT, kindLabel, longDay } from './TrainingCoordinator';
 
 // Maps a crew_planned_checks check_key to the CHECK_ACCESS_TYPES value
 // AssignedToPicker/isEligibleForCheck expect (see
@@ -38,13 +38,33 @@ const ACCESS_TYPE_FOR_KEY = {
 // Ops Admin don't have to click through every profile to see what's ahead.
 function PlannedChecksSection() {
   const [rows, setRows] = useState([]);
+  const [visits, setVisits] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
   const [savingKey, setSavingKey] = useState(null);
 
+  // Sim visits saved in the Training Coordinator are shown as one entry each. If
+  // they can't be read, their dates still show as ordinary planned checks.
   function load() {
-    api.get('/api/planning/planned-checks').then(setRows).catch((e) => setError(e.message));
+    Promise.all([
+      api.get('/api/planning/planned-checks'),
+      api.get('/api/coordinator').catch((e) => { setError(`Sim visits could not be grouped: ${e.message}`); return { visits: [] }; }),
+    ]).then(([planned, coordinator]) => {
+      setRows(planned);
+      setVisits(coordinator.visits.filter((v) => v.source === 'accepted'));
+      setLoaded(true);
+    }).catch((e) => setError(e.message));
   }
   useEffect(load, []);
+
+  async function removeVisit(visit) {
+    if (!window.confirm(`Remove the sim visit on ${longDay(visit.day1)} and ${longDay(visit.day2)}? The planned dates it filled in are cleared too.`)) return;
+    setError(null);
+    try {
+      await api.delete(`/api/coordinator/visits/${visit.id}`);
+      load();
+    } catch (err) { setError(err.message); }
+  }
 
   async function updateDate(row, plannedDate) {
     setError(null);
@@ -98,43 +118,84 @@ function PlannedChecksSection() {
     } catch (err) { setError(err.message); }
   }
 
+  // A visit's own dates are changed by removing it and adding it again, so its
+  // entries have no date box of their own.
+  const controls = (r, { withDate }) => (
+    <>
+      <div className="grid2">
+        {withDate && (
+          <div className="field" style={{ margin: 0 }}>
+            <label>Planned date</label>
+            <DateInput defaultValue={r.plannedDate || ''} onBlur={(e) => updateDate(r, e.target.value)} />
+          </div>
+        )}
+        <AssignedToPicker
+          value={r.assignedTo}
+          accessType={ACCESS_TYPE_FOR_KEY[r.checkKey]}
+          fleet={r.fleets?.length === 1 ? r.fleets[0] : undefined}
+          onAssign={(s) => updateAssignee(r, s)}
+        />
+      </div>
+      <div style={{ marginTop: 8 }}>
+        <RosteredButton item={r} onToggle={() => toggleRostered(r)} saving={savingKey === `${r.crewMemberId}-${r.checkKey}`} />
+      </div>
+      {r.plannedDate && r.assignedTo && r.rostered && (
+        <button className="primary" style={{ marginTop: 8 }} onClick={() => createCheck(r)}>Create check form</button>
+      )}
+    </>
+  );
+
+  const rowsFor = (visit, pilot) => rows.filter((r) => r.crewMemberId === pilot.crewMemberId
+    && r.plannedDate === visit.day2 && (r.checkKey === 'ipc' || r.checkKey === 'proficiencyCheck'));
+  const inVisit = new Set(visits.flatMap((v) => v.pilots.flatMap((p) => rowsFor(v, p))));
+  // Closest first: a visit by its first day, anything else by its planned date.
+  const entries = [
+    ...visits.map((visit) => ({ date: visit.day1, visit })),
+    ...rows.filter((r) => !inVisit.has(r)).map((row) => ({ date: row.plannedDate, row })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const muted = { fontSize: 12, color: 'var(--text-secondary)' };
+
   return (
     <div>
       <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
-        Planned simulator and line check dates, with an optional assigned examiner/instructor/check pilot -
-        edit a date directly on a crew member's own Dates tab, or here. Once a date's actually confirmed on the
-        schedule, click "Mark rostered" - only then can the check form itself be created.
+        Planned simulator and line check dates, closest first, with an optional assigned examiner/instructor/check pilot.
+        Sim visits from the Training Coordinator show as one entry. Change other dates here or on a crew member's own Dates tab.
+        Once a date's actually confirmed on the schedule, click "Mark rostered" - only then can the check form itself be created.
       </div>
       {error && <div className="error-text">{error}</div>}
-      {rows.length === 0 && <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Nothing planned yet.</div>}
-      {rows.map((r) => (
-        <div key={`${r.crewMemberId}::${r.checkKey}`} className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <div>
-              <div style={{ fontWeight: 500 }}>{r.crewMemberName}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{r.fleets.map(formatFleet).join(', ')} · {r.label}</div>
+      {!loaded && !error && <div style={muted}>Loading…</div>}
+      {loaded && entries.length === 0 && <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Nothing planned yet.</div>}
+      {entries.map(({ visit, row }) => (visit ? (
+        <div key={visit.id} className="card">
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <strong style={{ fontSize: 14 }}>{longDay(visit.day1)} and {longDay(visit.day2)}</strong>
+            <span className="badge">{formatFleet(visit.fleet)} sim</span>
+            {visit.flags.map((f) => <span key={f} className="badge warn">{FLAG_TEXT[f]}</span>)}
+            <button type="button" style={{ marginLeft: 'auto' }} onClick={() => removeVisit(visit)}>Remove visit</button>
+          </div>
+          {visit.acceptedByName && <div style={muted}>Saved by {visit.acceptedByName}</div>}
+          {visit.pilots.map((p) => (
+            <div key={p.crewMemberId} style={{ borderTop: '0.5px solid var(--border)', marginTop: 8, paddingTop: 8 }}>
+              <div style={{ marginBottom: 6 }}>
+                <span style={{ fontWeight: 500 }}>{p.name}</span>
+                <span style={muted}> · {formatTraineeRole(p.rank)} · {kindLabel(p.kind)}</span>
+                {p.late && <span className="badge fail" style={{ marginLeft: 6 }}>After latest date</span>}
+                {p.afterLastDay && <span className="badge fail" style={{ marginLeft: 6 }}>After their last day</span>}
+              </div>
+              {rowsFor(visit, p).map((r) => <div key={r.checkKey}>{controls(r, { withDate: false })}</div>)}
+              {rowsFor(visit, p).length === 0 && <div style={muted}>No planned date on their profile (cleared, or the check form has been created).</div>}
             </div>
-          </div>
-          <div className="grid2">
-            <div className="field" style={{ margin: 0 }}>
-              <label>Planned date</label>
-              <DateInput defaultValue={r.plannedDate || ''} onBlur={(e) => updateDate(r, e.target.value)} />
-            </div>
-            <AssignedToPicker
-              value={r.assignedTo}
-              accessType={ACCESS_TYPE_FOR_KEY[r.checkKey]}
-              fleet={r.fleets?.length === 1 ? r.fleets[0] : undefined}
-              onAssign={(s) => updateAssignee(r, s)}
-            />
-          </div>
-          <div style={{ marginTop: 8 }}>
-            <RosteredButton item={r} onToggle={() => toggleRostered(r)} saving={savingKey === `${r.crewMemberId}-${r.checkKey}`} />
-          </div>
-          {r.plannedDate && r.assignedTo && r.rostered && (
-            <button className="primary" style={{ marginTop: 8 }} onClick={() => createCheck(r)}>Create check form</button>
-          )}
+          ))}
         </div>
-      ))}
+      ) : (
+        <div key={`${row.crewMemberId}::${row.checkKey}`} className="card">
+          <div style={{ marginBottom: 8 }}>
+            <div style={{ fontWeight: 500 }}>{row.crewMemberName}</div>
+            <div style={muted}>{row.fleets.map(formatFleet).join(', ')} · {row.label}</div>
+          </div>
+          {controls(row, { withDate: true })}
+        </div>
+      )))}
     </div>
   );
 }

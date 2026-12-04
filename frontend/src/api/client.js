@@ -49,7 +49,13 @@ async function request(path, { method = 'GET', body } = {}) {
 export const api = {
   get: (path) => request(path),
   post: (path, body) => request(path, { method: 'POST', body: body || {} }),
-  patch: (path, body) => request(path, { method: 'PATCH', body }),
+  patch: async (path, body) => {
+    const data = await request(path, { method: 'PATCH', body });
+    // A check form has just been submitted: anything offering to change an open
+    // form (see CheckDateAmend.jsx) needs to drop it.
+    if (body?.completedAt && /^\/api\/checks\/[^/]+$/.test(path)) window.dispatchEvent(new Event('loft:check-submitted'));
+    return data;
+  },
   put: (path, body) => request(path, { method: 'PUT', body }),
   delete: (path) => request(path, { method: 'DELETE' }),
   hasToken: () => !!token,

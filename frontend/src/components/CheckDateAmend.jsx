@@ -6,7 +6,7 @@ import { canAmendCheckDate } from '../lib/roles';
 import { DateInput } from './DateInput';
 
 // A date box with its own Save button, so a date is only changed on purpose.
-function DateAmendRow({ checkId, currentDate, onSaved }) {
+function DateAmendRow({ checkId, currentDate, onSaved, onRefused }) {
   const [value, setValue] = useState(currentDate || '');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
@@ -23,7 +23,7 @@ function DateAmendRow({ checkId, currentDate, onSaved }) {
       const saved = await api.patch(`/api/checks/${checkId}/date`, { date: value });
       setMessage(`Date saved: ${formatDate(saved.date)}`);
       onSaved(saved);
-    } catch (err) { setError(err.message); } finally { setBusy(false); }
+    } catch (err) { setError(err.message); onRefused?.(); } finally { setBusy(false); }
   }
 
   return (
@@ -47,7 +47,8 @@ export function CheckDateAmend({ check, setChecks }) {
   const { user } = useAuth();
   if (!check) return null;
   const amended = check.details?.dateAmended;
-  const canChange = canAmendCheckDate(user) && !check.completedAt && !check.archived;
+  // Not once the form has been submitted, only the record of any earlier change.
+  const canChange = canAmendCheckDate(user) && !check.completedAt && !check.result && !check.archived;
   if (!canChange && !amended) return null;
 
   return (
@@ -79,11 +80,16 @@ export function OpenCheckDates({ onChanged }) {
   const [search, setSearch] = useState('');
   const [error, setError] = useState(null);
 
+  const load = () => api.get('/api/checks/open-dates').then(setRows).catch((e) => setError(e.message));
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
     setRows(null);
     setError(null);
-    api.get('/api/checks/open-dates').then(setRows).catch((e) => setError(e.message));
+    load();
+    // A form submitted further down the page leaves the list straight away.
+    window.addEventListener('loft:check-submitted', load);
+    return () => window.removeEventListener('loft:check-submitted', load);
   }, [open]);
 
   const needle = search.trim().toLowerCase();
@@ -112,6 +118,8 @@ export function OpenCheckDates({ onChanged }) {
                     checkId={r.id}
                     currentDate={r.date}
                     onSaved={({ id, date }) => { setRows((all) => all.map((x) => (x.id === id ? { ...x, date } : x))); onChanged?.(); }}
+                    // Perhaps submitted by someone else since the list was read.
+                    onRefused={load}
                   />
                 </div>
               ))}

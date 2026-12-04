@@ -608,7 +608,7 @@ export function buildLoftFlightHtml(f) {
       : [['Route', sector.route], ['Approaches flown', (sector.approaches || []).map((a) => a.type).filter(Boolean).join(', ') || '—']])}
     ${section('Debrief', isCa
       ? [['Other completed tasks', f.otherCompletedTasks], ['Development required', f.debriefComments], ['Homework', f.nextSortieNotes]]
-      : [['Flight comments', f.debriefComments], ['LOFT performance rating', f.loftPerformanceRating], ['Next sortie', f.nextSortieNotes]])}
+      : [['Flight comments', f.debriefComments], ['LOFT performance rating', f.loftPerformanceRating], ['Next Flight', f.nextSortieNotes]])}
     ${section('Sign-off', [
       [f.trainingCaptainRole ? formatUserRole(f.trainingCaptainRole) : 'Trainer', f.trainingCaptainName],
       ['Acknowledged by trainee', f.acknowledgedByTrainee ? `Yes${f.acknowledgedAt ? ` (${formatDate(f.acknowledgedAt)})` : ''}` : 'No'],

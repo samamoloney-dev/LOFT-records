@@ -258,7 +258,7 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
           )}
           {flight.nextSortieNotes && (
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-              <strong>Next sortie:</strong> {flight.nextSortieNotes}
+              <strong>Next Flight:</strong> {flight.nextSortieNotes}
             </div>
           )}
         </>
@@ -290,27 +290,24 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
 
       {editing && (
         <div style={{ marginTop: '0.75rem' }}>
-          <div style={{ display: 'flex', gap: 0, marginBottom: '0.875rem', borderBottom: '0.5px solid var(--border)', flexWrap: 'wrap' }}>
-            {(isCabinAttendant
-              ? [
+          {/* Pilot flights are a single page, so only cabin crew need tabs. */}
+          {isCabinAttendant && (
+            <div style={{ display: 'flex', gap: 0, marginBottom: '0.875rem', borderBottom: '0.5px solid var(--border)', flexWrap: 'wrap' }}>
+              {[
                 { key: 'details', label: 'Flight Details' },
                 { key: 'syllabus', label: 'Syllabus' },
                 { key: 'other', label: 'Other Completed Tasks' },
                 { key: 'development', label: 'Development Required' },
                 { key: 'homework', label: 'Homework' },
-              ]
-              : [
-                { key: 'details', label: 'Flight Details' },
-                { key: 'nextSortie', label: 'Next Sortie' },
-              ]
-            ).map((t) => (
-              <button
-                key={t.key}
-                onClick={() => setSubTab(t.key)}
-                style={{ border: 'none', background: 'none', padding: '6px 12px', borderBottom: subTab === t.key ? '2px solid var(--text-primary)' : '2px solid transparent', fontWeight: subTab === t.key ? 500 : 400 }}
-              >{t.label}</button>
-            ))}
-          </div>
+              ].map((t) => (
+                <button
+                  key={t.key}
+                  onClick={() => setSubTab(t.key)}
+                  style={{ border: 'none', background: 'none', padding: '6px 12px', borderBottom: subTab === t.key ? '2px solid var(--text-primary)' : '2px solid transparent', fontWeight: subTab === t.key ? 500 : 400 }}
+                >{t.label}</button>
+              ))}
+            </div>
+          )}
 
           {subTab === 'details' && (
             <>
@@ -393,6 +390,17 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
                     />
                   </div>
                   <div className="field">
+                    <label>Next Flight</label>
+                    <AutoTextarea
+                      disabled={!canEdit}
+                      value={nextSortie}
+                      onChange={(e) => setNextSortie(e.target.value)}
+                      onBlur={saveNextSortie}
+                      minHeight={70}
+                      placeholder="What should the next Training Captain focus on?"
+                    />
+                  </div>
+                  <div className="field">
                     <label>LOFT performance rating</label>
                     <select disabled={!canEdit} value={rating} onChange={(e) => saveRating(e.target.value)}>
                       <option value="">—</option>
@@ -431,20 +439,6 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
               {canEdit && <button className="primary" onClick={finalize}>{isCabinAttendant ? 'Completed' : 'Finalise flight'}</button>}
               {canAcknowledge && <button className="primary" onClick={acknowledge}>Acknowledge debrief</button>}
             </>
-          )}
-
-          {subTab === 'nextSortie' && !isCabinAttendant && (
-            <div className="field">
-              <label>Notes for the next sortie</label>
-              <AutoTextarea
-                disabled={!canEdit}
-                value={nextSortie}
-                onChange={(e) => setNextSortie(e.target.value)}
-                onBlur={saveNextSortie}
-                minHeight={100}
-                placeholder="What should the next Training Captain focus on?"
-              />
-            </div>
           )}
 
           {subTab === 'syllabus' && isCabinAttendant && (

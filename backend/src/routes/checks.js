@@ -473,7 +473,7 @@ router.get('/open-dates', requireRole(...DATE_AMEND_ROLES), async (req, res) => 
      FROM checks c
      LEFT JOIN crew_members cm ON cm.id = c.crew_member_id
      LEFT JOIN trainees t ON t.id = c.trainee_id
-     WHERE c.completed_at IS NULL AND c.archived = false AND COALESCE(cm.archived, false) = false
+     WHERE c.completed_at IS NULL AND c.result IS NULL AND c.archived = false AND COALESCE(cm.archived, false) = false
      ORDER BY c.created_at DESC`,
   );
   res.json(rows.map((r) => ({
@@ -504,7 +504,8 @@ router.patch('/:id/date', requireRole(...DATE_AMEND_ROLES), async (req, res) => 
   if (rows.length === 0) return res.status(404).json({ error: 'Not found' });
   const existing = rowToCamel(rows[0]);
   const finalised = 'This form has been finalised, so its date can no longer be amended here';
-  if (existing.completedAt) return res.status(409).json({ error: finalised });
+  // Submitted: it has a completion date or a result.
+  if (existing.completedAt || existing.result) return res.status(409).json({ error: finalised });
   if (existing.archived) return res.status(403).json({ error: 'This form is archived' });
   if (existing.crewMemberId && await isCrewMemberArchived(existing.crewMemberId)) {
     return res.status(403).json({ error: 'This crew member is archived - their records cannot be edited' });
@@ -518,7 +519,7 @@ router.patch('/:id/date', requireRole(...DATE_AMEND_ROLES), async (req, res) => 
   const dateAmended = { from, to: date, byId: req.user.id, byName: req.user.name, at: new Date().toISOString() };
   // Only while still open - the form could be completed between the read above and here.
   const { rowCount } = await pool.query(
-    'UPDATE checks SET details = details || $2::jsonb WHERE id = $1 AND completed_at IS NULL',
+    'UPDATE checks SET details = details || $2::jsonb WHERE id = $1 AND completed_at IS NULL AND result IS NULL',
     [existing.id, JSON.stringify({ date, dateAmended })],
   );
   if (rowCount === 0) return res.status(409).json({ error: finalised });

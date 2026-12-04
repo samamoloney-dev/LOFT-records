@@ -126,6 +126,15 @@ describe('amending the date on an open form', () => {
     expect((await hotc.agent.get('/api/checks/open-dates')).body.map((c) => c.id)).not.toContain(check.id);
   });
 
+  it('treats a form with a result as submitted, even with no completion date', async () => {
+    const hotc = await signedIn('HOTC', 'hotc@test.local');
+    const examiner = await signedIn('EXAMINER', 'ex@test.local');
+    const check = await openCheck(hotc, examiner);
+    expect((await examiner.agent.patch(`/api/checks/${check.id}`).send({ result: 'PASS' })).status).toBe(200);
+    expect((await hotc.agent.patch(`/api/checks/${check.id}/date`).send({ date: '2026-03-09' })).status).toBe(409);
+    expect((await hotc.agent.get('/api/checks/open-dates')).body.map((c) => c.id)).not.toContain(check.id);
+  });
+
   // The examiner's screen was opened before the date was changed and still
   // holds the old one.
   it('is not undone by a screen that was already open', async () => {

@@ -51,6 +51,8 @@ function SyllabiSection() {
   const [fleet, setFleet] = useState(fleetOptions[0]);
   const [syllabi, setSyllabi] = useState([]);
   const [name, setName] = useState('');
+  const [copyStandard, setCopyStandard] = useState(false);
+  const [notice, setNotice] = useState(null);
   const [error, setError] = useState(null);
 
   function load() {
@@ -62,9 +64,16 @@ function SyllabiSection() {
     e.preventDefault();
     if (!name.trim()) return;
     setError(null);
+    setNotice(null);
     try {
-      await api.post('/api/syllabi', { name: name.trim(), fleet });
+      const { name: created, copied } = await api.post('/api/syllabi', { name: name.trim(), fleet, copyStandard });
+      if (copied) {
+        setNotice(copied.loft + copied.discussion === 0
+          ? `"${created}" created. The standard ${formatFleet(fleet)} LOFT Package has no items, so nothing was copied.`
+          : `"${created}" created with ${copied.loft} LOFT Package and ${copied.discussion} Line Training Discussion items. To edit or remove them, open the LOFT Package tab and pick this syllabus.`);
+      }
       setName('');
+      setCopyStandard(false);
       load();
     } catch (err) { setError(err.message); }
   }
@@ -82,14 +91,19 @@ function SyllabiSection() {
       </div>
       <div className="field">
         <label>Fleet</label>
-        <select value={fleet} onChange={(e) => setFleet(e.target.value)}>
+        <select value={fleet} onChange={(e) => { setFleet(e.target.value); setNotice(null); }}>
           {fleetOptions.map((f) => <option key={f} value={f}>{formatFleet(f)}</option>)}
         </select>
       </div>
       <form className="card" onSubmit={create}>
         <div className="field"><label>New syllabus name</label><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Direct Entry Captain" required /></div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, fontSize: 13, textTransform: 'none' }}>
+          <input type="checkbox" style={{ width: 'auto' }} checked={copyStandard} onChange={(e) => setCopyStandard(e.target.checked)} />
+          Copy the standard {formatFleet(fleet)} LOFT Package and Line Training Discussion items
+        </label>
         <button type="submit" className="primary">Create</button>
       </form>
+      {notice && <div className="card" style={{ fontSize: 13 }}>{notice}</div>}
       {error && <div className="error-text">{error}</div>}
       {syllabi.length === 0 && <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>No named syllabi for {formatFleet(fleet)} yet - everyone on this fleet uses the standard curriculum.</div>}
       {syllabi.map((s) => (

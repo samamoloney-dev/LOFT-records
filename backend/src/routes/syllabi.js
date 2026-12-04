@@ -5,6 +5,7 @@ const { rowToCamel } = require('../../db/serialize');
 const { requireAuth } = require('../middleware/auth');
 const { requireRole, ADMIN_ROLES, isCaOnlyRole } = require('../middleware/roles');
 const { logAction } = require('../lib/audit');
+const { inTransaction } = require('../lib/plannedDates');
 
 const router = express.Router();
 
@@ -42,7 +43,25 @@ router.get('/', async (req, res) => {
 const createSchema = z.object({
   name: z.string().min(1),
   fleet: z.enum(FLEET_VALUES),
+  copyStandard: z.boolean().optional(),
 });
+
+// Gives a new syllabus its own copy of the fleet's standard LOFT Package and
+// Line Training Discussion items, to be edited or removed without touching the
+// standard ones. Returns how many of each were copied.
+async function copyStandardItems(client, syllabus) {
+  const { rows } = await client.query(
+    `INSERT INTO syllabus_items (fleet, role_scope, phase, category, section, description, notes, required, syllabus_id)
+     SELECT fleet, role_scope, phase, category, section, description, notes, required, $2
+     FROM syllabus_items WHERE fleet = $1 AND syllabus_id IS NULL
+     RETURNING section`,
+    [syllabus.fleet, syllabus.id],
+  );
+  return {
+    loft: rows.filter((r) => r.section === 'SYLLABUS').length,
+    discussion: rows.filter((r) => r.section === 'DISCUSSION').length,
+  };
+}
 
 router.post('/', requireRole(...ADMIN_ROLES, 'CA_MANAGER'), async (req, res) => {
   const parsed = createSchema.safeParse(req.body);
@@ -51,16 +70,19 @@ router.post('/', requireRole(...ADMIN_ROLES, 'CA_MANAGER'), async (req, res) => 
     return res.status(403).json({ error: 'Cabin Attendant Manager can only create cabin attendant syllabi' });
   }
 
-  const { rows } = await pool.query(
-    'INSERT INTO training_syllabi (name, fleet) VALUES ($1, $2) RETURNING *',
-    [parsed.data.name, parsed.data.fleet],
-  );
-  const syllabus = rowToCamel(rows[0]);
+  const { syllabus, copied } = await inTransaction(async (client) => {
+    const { rows } = await client.query(
+      'INSERT INTO training_syllabi (name, fleet) VALUES ($1, $2) RETURNING *',
+      [parsed.data.name, parsed.data.fleet],
+    );
+    const created = rowToCamel(rows[0]);
+    return { syllabus: created, copied: parsed.data.copyStandard ? await copyStandardItems(client, created) : null };
+  });
   await logAction({
     userId: req.user.id, action: 'CREATE', targetTable: 'training_syllabi', targetId: syllabus.id,
-    description: `Created syllabus "${syllabus.name}"`,
+    description: `Created syllabus "${syllabus.name}"${copied ? ` with a copy of ${copied.loft} standard LOFT Package and ${copied.discussion} Line Training Discussion items` : ''}`,
   });
-  res.status(201).json(syllabus);
+  res.status(201).json({ ...syllabus, copied });
 });
 
 const updateSchema = z.object({

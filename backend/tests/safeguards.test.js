@@ -76,6 +76,35 @@ describe('LOFT flight signatures', () => {
   });
 });
 
+describe('new syllabus', () => {
+  it('can start with its own copy of the fleet\'s standard LOFT and discussion items', async () => {
+    const hotc = await signedIn('HOTC', 'hotc@test.local');
+    const standard = async () => (await hotc.agent.get('/api/syllabus/items')).body.filter((i) => i.fleet === 'DASH_8');
+    // The test database starts with no items.
+    for (const [section, description, fleet] of [['SYLLABUS', 'Engine start', 'DASH_8'], ['DISCUSSION', 'Fuel policy', 'DASH_8'], ['SYLLABUS', 'Another fleet item', 'METRO_23']]) {
+      const added = await hotc.agent.post('/api/syllabus/items').send({ fleet, roleScope: 'BOTH', phase: 1, category: 'General', section, description, notes: 'Note' });
+      expect(added.status).toBe(201);
+    }
+    const before = await standard();
+    expect(before.length).toBeGreaterThan(0);
+
+    const res = await hotc.agent.post('/api/syllabi').send({ name: `Copy test ${Date.now()}`, fleet: 'DASH_8', copyStandard: true });
+    expect(res.status).toBe(201);
+    expect(res.body.copied.loft + res.body.copied.discussion).toBe(before.length);
+
+    const copies = (await hotc.agent.get(`/api/syllabus/items?syllabusId=${res.body.id}`)).body;
+    const content = (list) => list.map((i) => JSON.stringify([i.fleet, i.roleScope, i.phase, i.category, i.section, i.description, i.notes, i.required])).sort();
+    expect(content(copies)).toEqual(content(before));
+
+    // Removing a copy leaves the standard item alone.
+    expect((await hotc.agent.delete(`/api/syllabus/items/${copies[0].id}`)).status).toBe(204);
+    expect((await standard()).length).toBe(before.length);
+
+    const empty = await hotc.agent.post('/api/syllabi').send({ name: `Empty test ${Date.now()}`, fleet: 'DASH_8' });
+    expect((await hotc.agent.get(`/api/syllabus/items?syllabusId=${empty.body.id}`)).body).toEqual([]);
+  });
+});
+
 describe('completed checks', () => {
   it('refuses a future completion date, then locks the completed check to admins', async () => {
     const hotc = await signedIn('HOTC', 'hotc@test.local');

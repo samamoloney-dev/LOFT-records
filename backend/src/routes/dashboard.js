@@ -227,6 +227,7 @@ router.get('/summary', async (req, res) => {
        FROM trainees t
        LEFT JOIN flights f ON f.trainee_id = t.id AND f.archived = false
        LEFT JOIN syllabus_items si ON si.fleet = t.fleet AND si.section = 'SYLLABUS'
+         AND si.syllabus_id IS NOT DISTINCT FROM t.syllabus_id
          AND (si.role_scope = 'BOTH' OR si.role_scope = (CASE t.role WHEN 'CAPTAIN' THEN 'CAPTAIN_ONLY' WHEN 'FIRST_OFFICER' THEN 'FO_ONLY' ELSE 'BOTH' END)::role_scope)
        LEFT JOIN flight_syllabus_progress fsp ON fsp.flight_id = f.id AND fsp.syllabus_item_id = si.id
        WHERE t.archived = false AND t.type = 'CABIN_ATTENDANT'

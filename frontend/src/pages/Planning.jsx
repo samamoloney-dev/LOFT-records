@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { formatDate, formatFleet, formatTraineeRole } from '../lib/format';
@@ -6,6 +6,7 @@ import { AssignedToPicker } from '../components/AssignedToPicker';
 import { DueBadge } from '../components/DueBadge';
 import { perthDay } from '../lib/localDate';
 import { DateInput } from '../components/DateInput';
+import { FsRecurrentOffer, issueFsRecurrent } from '../components/FsRecurrentOffer';
 import { TrainingCoordinatorSection, FLAG_TEXT, kindLabel, longDay } from './TrainingCoordinator';
 import { GroundCoordinator } from './GroundCoordinator';
 import { TabBar } from '../components/TabBar';
@@ -46,6 +47,8 @@ function PlannedChecksSection() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
   const [savingKey, setSavingKey] = useState(null);
+  // Rows whose "issue FS Pilot Recurrent too" box is ticked.
+  const recurrentTicks = useRef({});
 
   // Sim visits and ground sessions saved in the Training Coordinator are shown as
   // one entry each. If they can't be read, their dates still show as ordinary
@@ -139,8 +142,10 @@ function PlannedChecksSection() {
   async function createCheck(row) {
     setError(null);
     try {
-      await api.post(`/api/crew/${row.crewMemberId}/planned-checks/${row.checkKey}/create-check`);
+      const created = await api.post(`/api/crew/${row.crewMemberId}/planned-checks/${row.checkKey}/create-check`);
+      const issueRecurrent = recurrentTicks.current[`${row.crewMemberId}-${row.checkKey}`];
       load();
+      if (issueRecurrent) await issueFsRecurrent(created);
     } catch (err) { setError(err.message); }
   }
 
@@ -166,7 +171,15 @@ function PlannedChecksSection() {
         <RosteredButton item={r} onToggle={() => toggleRostered(r)} saving={savingKey === `${r.crewMemberId}-${r.checkKey}`} />
       </div>
       {r.plannedDate && r.assignedTo && r.rostered && (
-        <button type="button" className="btn primary" style={{ marginTop: 8, marginLeft: 8 }} onClick={() => createCheck(r)}>Create check form</button>
+        <>
+          {(r.checkKey === 'ipc' || r.checkKey === 'proficiencyCheck') && (
+            <FsRecurrentOffer
+              crewMemberId={r.crewMemberId} date={r.plannedDate}
+              onChange={(ticked) => { recurrentTicks.current[`${r.crewMemberId}-${r.checkKey}`] = ticked; }}
+            />
+          )}
+          <button type="button" className="btn primary" style={{ marginTop: 8, marginLeft: 8 }} onClick={() => createCheck(r)}>Create check form</button>
+        </>
       )}
     </>
   );

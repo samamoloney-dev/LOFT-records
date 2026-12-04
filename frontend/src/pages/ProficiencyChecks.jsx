@@ -18,6 +18,7 @@ import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
 import { DateInput } from '../components/DateInput';
+import { FsRecurrentOffer, issueFsRecurrent } from '../components/FsRecurrentOffer';
 import { CheckDateAmend } from '../components/CheckDateAmend';
 
 const VARIANT_LABELS = { PC: 'Proficiency Check', IPC_PC: 'IPC and Proficiency Check' };
@@ -238,6 +239,11 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
 
   const selected = checks.find((c) => c.id === selectedId);
 
+  // The roster member this new check is for, picked or matched from the name.
+  const newCandidateId = crewMemberId || newForm.linkedCrewMemberId
+    || crewOptions.find((m) => m.name.trim().toLowerCase() === newForm.name.trim().toLowerCase())?.id || '';
+  const [issueRecurrent, setIssueRecurrent] = useState(false);
+
   async function createCheck(e) {
     e.preventDefault();
     setError(null);
@@ -258,10 +264,11 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
         // asking for the same information twice.
         applicantName: newForm.name, applicantArn: arn,
       };
-      await api.post('/api/checks', { checkType: 'RECURRENT_SIMULATOR', appliesTo: 'PILOT', assignedTo: newForm.assignedTo || undefined, crewMemberId: crewMemberId || newForm.linkedCrewMemberId || nameMatch?.id || undefined, details });
+      const created = await api.post('/api/checks', { checkType: 'RECURRENT_SIMULATOR', appliesTo: 'PILOT', assignedTo: newForm.assignedTo || undefined, crewMemberId: crewMemberId || newForm.linkedCrewMemberId || nameMatch?.id || undefined, details });
       setCreating(false);
       setNewForm({ ...emptyForm(variant), name: crewMemberName || '' });
       load();
+      if (issueRecurrent && created.crewMemberId) await issueFsRecurrent(created);
     } catch (err) { setError(err.message); }
   }
 
@@ -649,6 +656,7 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
             </select>
           </div>
           <div className="field"><label>Applicant's ARN</label><input value={newForm.arn} onChange={(e) => setNewForm({ ...newForm, arn: e.target.value })} /></div>
+          <FsRecurrentOffer crewMemberId={newCandidateId} date={newForm.date} onChange={setIssueRecurrent} />
           <button type="submit" className="primary">Create check record</button>
         </form>
       )}

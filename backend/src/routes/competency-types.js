@@ -8,6 +8,16 @@ const { logAction } = require('../lib/audit');
 
 const router = express.Router();
 
+// How long a course lasts (see lib/coursePeriods.js). Number and unit come
+// together; none means its expiry is typed by hand.
+const periodNumber = z.number().int().min(1).max(3650).nullable().optional();
+const periodUnit = z.enum(['DAYS', 'MONTHS', 'YEARS']).nullable().optional();
+const PERIOD_FIELDS = {
+  validNumber: periodNumber, validUnit: periodUnit, firstValidNumber: periodNumber, firstValidUnit: periodUnit,
+};
+const PERIOD_ERROR = 'Give both a number and days, months or years - and a usual period before a different first one';
+const periodProblem = (err) => err.code === '23514' && /_valid_pair$/.test(err.constraint || '');
+
 const FLEET_VALUES = ['DASH_8', 'FOKKER_100', 'METRO_23', 'CA_DASH_8', 'CA_FOKKER_100'];
 // Further scopes a Pilots-only competency to pilots who are also linked to
 // a staff account holding one of these specific roles (see
@@ -65,6 +75,7 @@ const createSchema = z.object({
   // Currency Overview CSV's "Competency Code" column) - lives on the
   // competency itself so it can't drift out of step with the name.
   courseCode: z.string().trim().max(7).nullable().optional(),
+  ...PERIOD_FIELDS,
 });
 
 router.post('/', async (req, res) => {
@@ -74,13 +85,17 @@ router.post('/', async (req, res) => {
   const { rows: maxRows } = await pool.query('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM competency_types');
   try {
     const { rows } = await pool.query(
-      'INSERT INTO competency_types (name, sort_order, applies_to, fleets, staff_roles, syllabus_id, course_code) VALUES ($1, $2, $3, $4::fleet[], $5::user_role[], $6, $7) RETURNING *',
+      `INSERT INTO competency_types (name, sort_order, applies_to, fleets, staff_roles, syllabus_id, course_code,
+         valid_number, valid_unit, first_valid_number, first_valid_unit)
+       VALUES ($1, $2, $3, $4::fleet[], $5::user_role[], $6, $7, $8, $9, $10, $11) RETURNING *`,
       [
         parsed.data.name, maxRows[0].next, parsed.data.appliesTo || null,
         parsed.data.fleets?.length ? parsed.data.fleets : null,
         parsed.data.staffRoles?.length ? parsed.data.staffRoles : null,
         parsed.data.syllabusId || null,
         parsed.data.courseCode || null,
+        parsed.data.validNumber || null, parsed.data.validUnit || null,
+        parsed.data.firstValidNumber || null, parsed.data.firstValidUnit || null,
       ],
     );
     await logAction({
@@ -90,6 +105,7 @@ router.post('/', async (req, res) => {
     res.status(201).json(serialize(rows[0]));
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'A competency with that name already exists' });
+    if (periodProblem(err)) return res.status(400).json({ error: PERIOD_ERROR });
     throw err;
   }
 });
@@ -102,8 +118,12 @@ const updateSchema = z.object({
   staffRoles: z.array(z.enum(STAFF_ROLE_VALUES)).nullable().optional(),
   syllabusId: z.string().uuid().nullable().optional(),
   courseCode: z.string().trim().max(7).nullable().optional(),
+  ...PERIOD_FIELDS,
 });
-const COLUMN_MAP = { name: 'name', archived: 'archived', appliesTo: 'applies_to', fleets: 'fleets', staffRoles: 'staff_roles', syllabusId: 'syllabus_id', courseCode: 'course_code' };
+const COLUMN_MAP = {
+  name: 'name', archived: 'archived', appliesTo: 'applies_to', fleets: 'fleets', staffRoles: 'staff_roles', syllabusId: 'syllabus_id', courseCode: 'course_code',
+  validNumber: 'valid_number', validUnit: 'valid_unit', firstValidNumber: 'first_valid_number', firstValidUnit: 'first_valid_unit',
+};
 const CAST_MAP = { fleets: '::fleet[]', staffRoles: '::user_role[]' };
 
 router.patch('/:id', async (req, res) => {
@@ -121,10 +141,16 @@ router.patch('/:id', async (req, res) => {
   });
   values.push(req.params.id);
 
-  const { rows } = await pool.query(
-    `UPDATE competency_types SET ${setClauses.join(', ')} WHERE id = $${values.length} RETURNING *`,
-    values,
-  );
+  let rows;
+  try {
+    ({ rows } = await pool.query(
+      `UPDATE competency_types SET ${setClauses.join(', ')} WHERE id = $${values.length} RETURNING *`,
+      values,
+    ));
+  } catch (err) {
+    if (periodProblem(err)) return res.status(400).json({ error: PERIOD_ERROR });
+    throw err;
+  }
   if (!rows[0]) return res.status(404).json({ error: 'Not found' });
   await logAction({
     userId: req.user.id, action: 'UPDATE', targetTable: 'competency_types', targetId: rows[0].id,

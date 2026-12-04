@@ -26,6 +26,7 @@ import { printCrewFile } from '../lib/printCrewFile';
 import { viewPdf } from '../lib/pdf';
 import { DateInput } from '../components/DateInput';
 import { HumanFactorsConfirm, isHumanFactors } from '../components/HumanFactorsConfirm';
+import { CourseExpiryConfirm } from '../components/CourseExpiryConfirm';
 
 const FLEETS = ['DASH_8', 'FOKKER_100', 'METRO_23', 'CA_DASH_8', 'CA_FOKKER_100'];
 // Narrower than ADMIN_ROLES (excludes Alternate) - only these three can
@@ -1159,6 +1160,8 @@ export function CrewDetail() {
   // A Human Factors completion waiting to be confirmed: { row, patch, plan }.
   const [humanFactors, setHumanFactors] = useState(null);
   const [revision, setRevision] = useState(0);
+  // A course completion waiting for its due date to be confirmed: { row, patch, calculation }.
+  const [courseExpiry, setCourseExpiry] = useState(null);
 
   function load() {
     api.get(`/api/crew/${id}`).then(setMember).catch((e) => setError(e.message));
@@ -1180,12 +1183,21 @@ export function CrewDetail() {
     const isRow = typeof rowOrCompetencyTypeId === 'object';
     const row = isRow ? rowOrCompetencyTypeId : (competencies.find((c) => c.competencyTypeId === rowOrCompetencyTypeId) || {});
     try {
-      // A Human Factors completion moves all three expiry dates, so they are
-      // shown for confirmation before anything is saved.
-      if (!confirmed && isHumanFactors(row) && patch.completedDate && patch.completedDate !== String(row.completedDate || '').slice(0, 10)) {
+      // A new completion date moves the due date (all three for Human Factors),
+      // which is shown for confirmation before anything is saved.
+      const newCompletion = !confirmed && row.competencyTypeId && patch.completedDate
+        && patch.completedDate !== String(row.completedDate || '').slice(0, 10);
+      if (newCompletion && isHumanFactors(row)) {
         const plan = await api.get(`/api/crew/${id}/human-factors?competencyTypeId=${row.competencyTypeId}&completedDate=${patch.completedDate}`);
         setHumanFactors({ row, patch, plan });
         return;
+      }
+      if (newCompletion) {
+        const calculation = await api.get(`/api/crew/${id}/competencies/${row.competencyTypeId}/expiry?completedDate=${patch.completedDate}`);
+        if (calculation.calculated) {
+          setCourseExpiry({ row, patch, calculation });
+          return;
+        }
       }
       if (!isRow || row.competencyTypeId) {
         const competencyTypeId = isRow ? row.competencyTypeId : rowOrCompetencyTypeId;
@@ -1217,8 +1229,9 @@ export function CrewDetail() {
   }
 
   // Closes the confirmation and redraws the date boxes from what is saved.
-  function closeHumanFactors() {
+  function closeConfirmation() {
     setHumanFactors(null);
+    setCourseExpiry(null);
     loadCompetencies();
     setRevision((n) => n + 1);
   }
@@ -1349,8 +1362,15 @@ export function CrewDetail() {
       {humanFactors && (
         <HumanFactorsConfirm
           crewMemberId={id} row={humanFactors.row} plan={humanFactors.plan}
-          onSaved={closeHumanFactors} onCancel={closeHumanFactors}
+          onSaved={closeConfirmation} onCancel={closeConfirmation}
           onDateOnly={() => { const { row, patch } = humanFactors; setHumanFactors(null); updateCompetency(row, patch, { confirmed: true }); }}
+        />
+      )}
+      {courseExpiry && (
+        <CourseExpiryConfirm
+          crewMemberId={id} row={courseExpiry.row} calculation={courseExpiry.calculation}
+          onSaved={closeConfirmation} onCancel={closeConfirmation}
+          onDateOnly={() => { const { row, patch } = courseExpiry; setCourseExpiry(null); updateCompetency(row, patch, { confirmed: true }); }}
         />
       )}
       {topTab === 'licencePhoto' && isPilot && <LicencePhotoTab member={member} onSaved={setMember} />}

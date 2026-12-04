@@ -7,7 +7,7 @@ const { ADMIN_ROLES, requireRole, isCaOnlyRole } = require('../middleware/roles'
 const { logAction } = require('../lib/audit');
 const { saveFile, loadFileData, storeInline, resolveInline, isPointer, pointerKey } = require('../lib/fileStore');
 const { resolveAssignee } = require('../lib/assignee');
-const { nextDueRolling, pilotLineCheckDue, statusFor, competencyStatus, addDays, addMonths } = require('../lib/currency');
+const { nextDueRolling, pilotLineCheckDue, statusFor, competencyStatus, addDays, addMonths, localDateString } = require('../lib/currency');
 const { createCheckRecord } = require('./checks');
 const { fleetOrderError, baseFleet, normaliseCrewFleets } = require('../lib/fleetOrder');
 const { exportNamesFor, CA_LINE_CHECK_DASH_8, CA_LINE_CHECK_FOKKER_100 } = require('../lib/exportNames');
@@ -1687,6 +1687,18 @@ const competencyDatesSchema = z.object({
   reason: z.enum(OVERDUE_REASONS).nullable().optional(),
 });
 
+// A pilot's next line check as a calendar day, or null. anchorDate is their
+// Check to Line date ('YYYY-MM-DD' or null).
+async function lineCheckDueDay(crewMemberId, anchorDate) {
+  const anchor = anchorDate ? new Date(anchorDate) : null;
+  const [count, last] = await Promise.all([
+    completedPilotLineCheckCount(crewMemberId, anchor),
+    lastCompletedCheck(crewMemberId, 'PILOT_LINE_CHECK'),
+  ]);
+  const due = pilotLineCheckNextDue(anchor, count, last);
+  return due ? localDateString(new Date(due)) : null;
+}
+
 // Upserts this crew member's dates for one competency type - there's no
 // separate "add" step since every active type already shows up (with
 // blank dates) via GET above.
@@ -2273,3 +2285,4 @@ module.exports.listCrewWithCurrency = listCrewWithCurrency;
 module.exports.hasIncompleteGroundSchool = hasIncompleteGroundSchool;
 module.exports.createCrewMemberRecord = createCrewMemberRecord;
 module.exports.FLEET_TO_AIRCRAFT_TYPE = FLEET_TO_AIRCRAFT_TYPE;
+module.exports.lineCheckDueDay = lineCheckDueDay;

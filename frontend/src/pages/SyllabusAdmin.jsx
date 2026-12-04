@@ -1183,8 +1183,65 @@ function CompetencyFleetPicker({ value, onChange }) {
   );
 }
 
+// How long a course lasts: it expires that long after its completion date.
+// Held in the form as { number, unit, firstNumber, firstUnit }, number ''
+// meaning no period (the expiry is typed by hand).
+const NO_PERIOD = { number: '', unit: 'YEARS', firstNumber: '', firstUnit: 'MONTHS' };
+const periodFromType = (t) => ({
+  number: t.validNumber || '', unit: t.validUnit || 'YEARS', firstNumber: t.firstValidNumber || '', firstUnit: t.firstValidUnit || 'MONTHS',
+});
+const periodToSave = (p) => ({
+  validNumber: p.number ? Number(p.number) : null,
+  validUnit: p.number ? p.unit : null,
+  firstValidNumber: p.number && p.firstNumber ? Number(p.firstNumber) : null,
+  firstValidUnit: p.number && p.firstNumber ? p.firstUnit : null,
+});
+const periodWords = (number, unit) => `${number} ${number === 1 ? unit.toLowerCase().slice(0, -1) : unit.toLowerCase()}`;
+
+// Courses with a rule of their own take no period.
+function ownRule(name) {
+  if (/^human factors\s*-\s*[123]$/i.test((name || '').trim())) return 'Human Factors rule';
+  if (name === 'Refresher Training') return 'due date follows the line check';
+  return null;
+}
+
+function periodSummary(t) {
+  if (ownRule(t.name)) return ownRule(t.name);
+  if (!t.validNumber) return 'due date typed by hand';
+  if (t.firstValidNumber) return `first ${periodWords(t.firstValidNumber, t.firstValidUnit)}, then ${periodWords(t.validNumber, t.validUnit)}`;
+  return `valid ${periodWords(t.validNumber, t.validUnit)}`;
+}
+
+function PeriodFields({ name, value, onChange }) {
+  if (ownRule(name)) return <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 8 }}>No period to set: {ownRule(name)}.</div>;
+  const box = (numberKey, unitKey, label) => (
+    <div className="field" style={{ margin: 0 }}>
+      <label>{label}</label>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <input
+          type="number" min="1" max="3650" step="1" style={{ width: 90 }} aria-label={label}
+          value={value[numberKey]} onChange={(e) => onChange({ ...value, [numberKey]: e.target.value })}
+        />
+        <select style={{ width: 110 }} aria-label={`${label} unit`} value={value[unitKey]} onChange={(e) => onChange({ ...value, [unitKey]: e.target.value })}>
+          <option value="DAYS">days</option>
+          <option value="MONTHS">months</option>
+          <option value="YEARS">years</option>
+        </select>
+      </div>
+    </div>
+  );
+  return (
+    <div className="grid2" style={{ marginBottom: 8 }}>
+      {box('number', 'unit', 'Valid for (blank = due date typed by hand)')}
+      {box('firstNumber', 'firstUnit', 'First time only, if different (otherwise blank)')}
+    </div>
+  );
+}
+
 function CompetencyTypesSection() {
   const [types, setTypes] = useState([]);
+  const [period, setPeriod] = useState(NO_PERIOD);
+  const [editingPeriod, setEditingPeriod] = useState(NO_PERIOD);
   const [name, setName] = useState('');
   const [courseCode, setCourseCode] = useState('');
   const [appliesTo, setAppliesTo] = useState('');
@@ -1220,7 +1277,9 @@ function CompetencyTypesSection() {
         name: name.trim(), courseCode: courseCode.trim() || null, appliesTo: appliesTo || null, fleets: fleets.length ? fleets : null,
         staffRoles: staffRoles.length ? staffRoles : null,
         syllabusId: viewSyllabusId,
+        ...periodToSave(period),
       });
+      setPeriod(NO_PERIOD);
       setName('');
       setCourseCode('');
       setAppliesTo('');
@@ -1237,6 +1296,7 @@ function CompetencyTypesSection() {
       await api.patch(`/api/competency-types/${id}`, {
         name: editingName.trim(), courseCode: editingCourseCode.trim() || null, appliesTo: editingAppliesTo || null, fleets: editingFleets.length ? editingFleets : null,
         staffRoles: editingStaffRoles.length ? editingStaffRoles : null,
+        ...periodToSave(editingPeriod),
       });
       setEditingId(null);
       load();
@@ -1259,7 +1319,7 @@ function CompetencyTypesSection() {
   return (
     <div>
       <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 10 }}>
-        Every active competency here is required for every crew member on this syllabus (unless scoped to pilots/cabin attendants, specific fleets, and/or a specific pilot staff role) - archiving one removes it from crew profiles going forward without losing past dates.
+        Every active competency here is required for every crew member on this syllabus (unless scoped to pilots/cabin attendants, specific fleets, and/or a specific pilot staff role) - archiving one removes it from crew profiles going forward without losing past dates. A course expires on its completion date plus the period set here; changing a period applies to completions entered from then on.
       </div>
       <div className="grid2">
         <div className="field">
@@ -1291,6 +1351,7 @@ function CompetencyTypesSection() {
           <label>Staff roles (leave none ticked for every crew member - tick one or more to require this only of crew who are also staff with that role)</label>
           <StaffRolePicker value={staffRoles} onChange={setStaffRoles} />
         </div>
+        <PeriodFields name={name} value={period} onChange={setPeriod} />
         <button type="submit" className="primary">Add</button>
       </form>
       {error && <div className="error-text">{error}</div>}
@@ -1312,6 +1373,9 @@ function CompetencyTypesSection() {
               <div style={{ marginTop: 8 }}>
                 <StaffRolePicker value={editingStaffRoles} onChange={setEditingStaffRoles} />
               </div>
+              <div style={{ marginTop: 8 }}>
+                <PeriodFields name={editingName} value={editingPeriod} onChange={setEditingPeriod} />
+              </div>
               <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                 <button onClick={() => saveName(t.id)}>Save</button>
                 <button onClick={() => setEditingId(null)}>Cancel</button>
@@ -1326,9 +1390,10 @@ function CompetencyTypesSection() {
                 {(t.fleets || []).length ? ` (${t.fleets.map(formatFleet).join(', ')} only)` : ''}
                 {(t.staffRoles || []).length ? ` (${t.staffRoles.map(formatUserRole).join(', ')} only)` : ''}
                 {t.archived ? ' (archived)' : ''}
+                <div style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-secondary)' }}>{periodSummary(t)}</div>
               </div>
               <div style={{ display: 'flex', gap: 6 }}>
-                <button onClick={() => { setEditingId(t.id); setEditingName(t.name); setEditingCourseCode(t.courseCode || ''); setEditingAppliesTo(t.appliesTo || ''); setEditingFleets(t.fleets || []); setEditingStaffRoles(t.staffRoles || []); }}>Edit</button>
+                <button onClick={() => { setEditingPeriod(periodFromType(t)); setEditingId(t.id); setEditingName(t.name); setEditingCourseCode(t.courseCode || ''); setEditingAppliesTo(t.appliesTo || ''); setEditingFleets(t.fleets || []); setEditingStaffRoles(t.staffRoles || []); }}>Edit</button>
                 <button onClick={() => toggleArchive(t)}>{t.archived ? 'Unarchive' : 'Archive'}</button>
                 <button className="danger" onClick={() => remove(t)}>Delete</button>
               </div>

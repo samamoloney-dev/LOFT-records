@@ -13,6 +13,7 @@ const { isPlausibleDate, isFutureDate } = require('../lib/dates');
 const { EP_FAMILY_CHECK_TYPES, hasEpApproval, epAssigneeError } = require('../lib/epApproval');
 const { localDateString } = require('../lib/currency');
 const { fileAutomaticCertificate, CERTIFICATE_RULES } = require('../lib/autoCertificate');
+const { moveRefresherWithLineCheck, fsRecurrentDue, recordFsRecurrent, fsRecurrentOffer } = require('../lib/linkedExpiry');
 
 const router = express.Router();
 
@@ -531,6 +532,25 @@ router.patch('/:id/date', requireRole(...DATE_AMEND_ROLES), async (req, res) => 
   res.json({ id: existing.id, date, dateAmended });
 });
 
+// What completing the FS Pilot Recurrent form on a date will set as its expiry.
+router.get('/fs-recurrent/due', async (req, res) => {
+  const day = String(req.query.date || '');
+  if (!canAccessCheckType(req.user, 'FLIGHT_STANDARDS_RECURRENT_TRAINING')) return res.status(403).json({ error: 'Forbidden' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !isPlausibleDate(day)) return res.status(400).json({ error: 'Invalid date' });
+  return res.json({ due: await fsRecurrentDue(day) });
+});
+
+// Whether to offer that form with a PC or IPC being issued (admins issue them).
+router.get('/fs-recurrent/offer', async (req, res) => {
+  if (!isAdmin(req.user)) return res.status(403).json({ error: 'Forbidden' });
+  const parsed = z.object({
+    crewMemberId: z.string().uuid(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isPlausibleDate).optional(),
+  }).safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  return res.json(await fsRecurrentOffer(parsed.data.crewMemberId, parsed.data.date || localDateString()));
+});
+
 router.get('/:id', async (req, res) => {
   const { rows } = await pool.query('SELECT * FROM checks WHERE id = $1', [req.params.id]);
   if (rows.length === 0) return res.status(404).json({ error: 'Not found' });
@@ -889,26 +909,15 @@ router.patch('/:id', async (req, res) => {
     }
   }
 
-  // Keeps the existing "Flight Standards Pilot Recurrent Training"
-  // competency_type (see crew.js activeCompetencies - it's already scoped
-  // to EXAMINER/CC/TRAINING_CAPTAIN pilots via staff_roles) in sync with
-  // this check's own completion, the same way RHS revalidation above keeps
-  // a competency current from a check event rather than needing a manual
-  // date entry. due_date is left alone - no fixed recurrence interval is
-  // configured for this competency, so an admin still sets that by hand.
-  // Upserts (rather than a plain UPDATE) since a crew member with no date
-  // ever entered for this competency has no crew_competencies row yet at
-  // all - GET /:id/competencies only ever synthesises one via LEFT JOIN.
+  // Its own form renews FS Pilot Recurrent Training: completed date and the
+  // expiry that follows from it.
   if (updated.checkType === 'FLIGHT_STANDARDS_RECURRENT_TRAINING' && isCompletingNow && updated.crewMemberId) {
-    const { rows: typeRows } = await pool.query(`SELECT id FROM competency_types WHERE name = 'Flight Standards Pilot Recurrent Training'`);
-    if (typeRows.length > 0) {
-      await pool.query(
-        `INSERT INTO crew_competencies (crew_member_id, competency_type_id, completed_date)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (crew_member_id, competency_type_id) DO UPDATE SET completed_date = $3`,
-        [updated.crewMemberId, typeRows[0].id, updated.completedAt],
-      );
-    }
+    await recordFsRecurrent(updated);
+  }
+
+  // Refresher Training takes the line check's date, from when it is passed.
+  if (updated.checkType === 'PILOT_LINE_CHECK' && d.result === 'PASS' && existing.result !== 'PASS' && updated.crewMemberId && updated.completedAt) {
+    await moveRefresherWithLineCheck(updated, req.user);
   }
 
   // Auto-file a certificate for EP/Life Jacket/Smoke & Fire/F100 Slide the

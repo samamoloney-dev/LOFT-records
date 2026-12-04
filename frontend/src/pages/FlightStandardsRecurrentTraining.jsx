@@ -16,6 +16,7 @@ import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
 import { useOptimisticSave } from '../lib/optimisticSave';
 import { DateInput } from '../components/DateInput';
+import { perthToday } from '../lib/localDate';
 import { CheckDateAmend } from '../components/CheckDateAmend';
 
 const emptyDetails = () => ({ name: '', date: '', assessorId: '', assessor: '', assessorArn: '', items: {}, comments: '', assessorSig: '', candidateSig: '' });
@@ -92,6 +93,10 @@ export function FlightStandardsRecurrentTraining({ archived = false, crewMemberI
   async function markComplete(check) {
     setError(null);
     try {
+      // The expiry it will set on the candidate's profile, shown to be confirmed.
+      const day = check.details?.date || perthToday();
+      const { due } = await api.get(`/api/checks/fs-recurrent/due?date=${day}`);
+      if (due && check.crewMemberId && !window.confirm(`Mark complete? FS Pilot Recurrent Training will then be due ${formatDate(due)} (completed ${formatDate(day)}). If that is wrong, the date can be changed on the crew profile.`)) return;
       const updated = await api.patch(`/api/checks/${check.id}`, { completedAt: check.details?.date || new Date().toISOString() });
       setChecks((cs) => cs.map((c) => (c.id === updated.id ? updated : c)));
     } catch (err) { setError(err.message); }

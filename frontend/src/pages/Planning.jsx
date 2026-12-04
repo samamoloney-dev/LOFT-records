@@ -7,6 +7,8 @@ import { DueBadge } from '../components/DueBadge';
 import { perthDay } from '../lib/localDate';
 import { DateInput } from '../components/DateInput';
 import { TrainingCoordinatorSection, FLAG_TEXT, kindLabel, longDay } from './TrainingCoordinator';
+import { GroundCoordinator } from './GroundCoordinator';
+import { TabBar } from '../components/TabBar';
 
 // Maps a crew_planned_checks check_key to the CHECK_ACCESS_TYPES value
 // AssignedToPicker/isEligibleForCheck expect (see
@@ -39,19 +41,25 @@ const ACCESS_TYPE_FOR_KEY = {
 function PlannedChecksSection() {
   const [rows, setRows] = useState([]);
   const [visits, setVisits] = useState([]);
+  const [ground, setGround] = useState({ sessions: [], courses: {}, groups: {} });
+  const [openSessions, setOpenSessions] = useState({});
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
   const [savingKey, setSavingKey] = useState(null);
 
-  // Sim visits saved in the Training Coordinator are shown as one entry each. If
-  // they can't be read, their dates still show as ordinary planned checks.
+  // Sim visits and ground sessions saved in the Training Coordinator are shown as
+  // one entry each. If they can't be read, their dates still show as ordinary
+  // planned checks.
   function load() {
+    const notGrouped = (what, empty) => (e) => { setError(`${what} could not be grouped: ${e.message}`); return empty; };
     Promise.all([
       api.get('/api/planning/planned-checks'),
-      api.get('/api/coordinator').catch((e) => { setError(`Sim visits could not be grouped: ${e.message}`); return { visits: [] }; }),
-    ]).then(([planned, coordinator]) => {
+      api.get('/api/coordinator').catch(notGrouped('Sim visits', { visits: [] })),
+      api.get('/api/coordinator/ground').catch(notGrouped('Ground sessions', { sessions: [], courses: {}, groups: {} })),
+    ]).then(([planned, coordinator, groundPlan]) => {
       setRows(planned);
       setVisits(coordinator.visits.filter((v) => v.source === 'accepted'));
+      setGround({ ...groundPlan, sessions: groundPlan.sessions.filter((s) => s.source === 'accepted') });
       setLoaded(true);
     }).catch((e) => setError(e.message));
   }
@@ -64,6 +72,24 @@ function PlannedChecksSection() {
       await api.delete(`/api/coordinator/visits/${visit.id}`);
       load();
     } catch (err) { setError(err.message); }
+  }
+
+  async function removeSession(session) {
+    if (!window.confirm(`Remove the ${ground.courses[session.course].label} session on ${longDay(session.day)}? The planned dates it filled in are cleared too.`)) return;
+    setError(null);
+    try {
+      await api.delete(`/api/coordinator/ground/sessions/${session.id}`);
+      load();
+    } catch (err) { setError(err.message); }
+  }
+
+  // The same change for everyone in a session, one after another.
+  async function updateAll(sessionRows, change) {
+    setError(null);
+    try {
+      for (const r of sessionRows) await api.put(`/api/crew/${r.crewMemberId}/planned-checks/${r.checkKey}`, change(r));
+    } catch (err) { setError(err.message); }
+    load();
   }
 
   async function updateDate(row, plannedDate) {
@@ -140,18 +166,24 @@ function PlannedChecksSection() {
         <RosteredButton item={r} onToggle={() => toggleRostered(r)} saving={savingKey === `${r.crewMemberId}-${r.checkKey}`} />
       </div>
       {r.plannedDate && r.assignedTo && r.rostered && (
-        <button className="primary" style={{ marginTop: 8 }} onClick={() => createCheck(r)}>Create check form</button>
+        <button type="button" className="btn primary" style={{ marginTop: 8, marginLeft: 8 }} onClick={() => createCheck(r)}>Create check form</button>
       )}
     </>
   );
 
   const rowsFor = (visit, pilot) => rows.filter((r) => r.crewMemberId === pilot.crewMemberId
     && r.plannedDate === visit.day2 && (r.checkKey === 'ipc' || r.checkKey === 'proficiencyCheck'));
-  const inVisit = new Set(visits.flatMap((v) => v.pilots.flatMap((p) => rowsFor(v, p))));
-  // Closest first: a visit by its first day, anything else by its planned date.
+  const sessionRowsFor = (session, person) => rows.filter((r) => r.crewMemberId === person.crewMemberId
+    && r.plannedDate === session.day && r.checkKey === session.course);
+  const grouped = new Set([
+    ...visits.flatMap((v) => v.pilots.flatMap((p) => rowsFor(v, p))),
+    ...ground.sessions.flatMap((s) => s.people.flatMap((p) => sessionRowsFor(s, p))),
+  ]);
+  // Closest first: a visit by its first day, anything else by its date.
   const entries = [
     ...visits.map((visit) => ({ date: visit.day1, visit })),
-    ...rows.filter((r) => !inVisit.has(r)).map((row) => ({ date: row.plannedDate, row })),
+    ...ground.sessions.map((session) => ({ date: session.day, session })),
+    ...rows.filter((r) => !grouped.has(r)).map((row) => ({ date: row.plannedDate, row })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   const muted = { fontSize: 12, color: 'var(--text-secondary)' };
 
@@ -159,19 +191,73 @@ function PlannedChecksSection() {
     <div>
       <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
         Planned simulator and line check dates, closest first, with an optional assigned examiner/instructor/check pilot.
-        Sim visits from the Training Coordinator show as one entry. Change other dates here or on a crew member's own Dates tab.
+        Sim visits and ground sessions from the Training Coordinator show as one entry. Change other dates here or on a crew member's own Dates tab.
         Once a date's actually confirmed on the schedule, click "Mark rostered" - only then can the check form itself be created.
       </div>
       {error && <div className="error-text">{error}</div>}
       {!loaded && !error && <div style={muted}>Loading…</div>}
       {loaded && entries.length === 0 && <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Nothing planned yet.</div>}
-      {entries.map(({ visit, row }) => (visit ? (
+      {entries.map(({ visit, session, row }) => {
+        if (session) {
+          const sessionRows = session.people.flatMap((p) => sessionRowsFor(session, p));
+          const unrostered = sessionRows.filter((r) => !r.rostered);
+          const open = !!openSessions[session.id];
+          // Shown in the box only when everyone has the same instructor.
+          const instructors = new Set(sessionRows.map((r) => r.assignedTo || ''));
+          return (
+            <div key={session.id} className="card">
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <strong style={{ fontSize: 14 }}>{longDay(session.day)}</strong>
+                <span className="badge course">{ground.courses[session.course].label}</span>
+                <span style={muted}>{ground.groups[session.group]} · {session.people.length} {session.people.length === 1 ? 'person' : 'people'}</span>
+                {session.flags.includes('BELOW_MIN') && <span className="badge warn">Below minimum</span>}
+                <button type="button" className="btn quiet danger" style={{ marginLeft: 'auto' }} onClick={() => removeSession(session)}>Remove session</button>
+              </div>
+              {session.acceptedByName && <div style={muted}>Saved by {session.acceptedByName}</div>}
+              {sessionRows.length > 0 && (
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 10 }}>
+                  <div style={{ flex: '1 1 240px', maxWidth: 360 }}>
+                    <AssignedToPicker
+                      value={instructors.size === 1 ? [...instructors][0] : ''}
+                      accessType={ACCESS_TYPE_FOR_KEY[session.course]}
+                      onAssign={(s) => updateAll(sessionRows, (r) => ({ plannedDate: r.plannedDate, assignedTo: s?.id || null }))}
+                    />
+                  </div>
+                  <div style={{ marginBottom: '0.75rem' }}>
+                    {unrostered.length > 0
+                      ? <button type="button" className="btn" onClick={() => updateAll(unrostered, () => ({ rostered: true }))}>Mark all rostered</button>
+                      : <span className="badge pass">All rostered</span>}
+                  </div>
+                </div>
+              )}
+              <div style={{ fontSize: 13 }}>
+                {session.people.map((p) => p.name).join(', ')}
+              </div>
+              <button type="button" className="btn quiet" style={{ marginTop: 6, paddingLeft: 0 }} aria-expanded={open} onClick={() => setOpenSessions((o) => ({ ...o, [session.id]: !open }))}>
+                {open ? 'Hide each person' : 'Show each person'}
+              </button>
+              {open && session.people.map((p) => (
+                <div key={p.crewMemberId} style={{ borderTop: '0.5px solid var(--border)', marginTop: 8, paddingTop: 8 }}>
+                  <div style={{ marginBottom: 6 }}>
+                    <span style={{ fontWeight: 500 }}>{p.name}</span>
+                    {p.due && <span style={muted}> · due {formatDate(p.due)}</span>}
+                    {p.late && <span className="badge fail" style={{ marginLeft: 6 }}>After due date</span>}
+                    {p.afterLastDay && <span className="badge fail" style={{ marginLeft: 6 }}>After their last day</span>}
+                  </div>
+                  {sessionRowsFor(session, p).map((r) => <div key={r.checkKey}>{controls(r, { withDate: false })}</div>)}
+                  {sessionRowsFor(session, p).length === 0 && <div style={muted}>No planned date on their profile (cleared, or the check form has been created).</div>}
+                </div>
+              ))}
+            </div>
+          );
+        }
+        return visit ? (
         <div key={visit.id} className="card">
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <strong style={{ fontSize: 14 }}>{longDay(visit.day1)} and {longDay(visit.day2)}</strong>
             <span className="badge">{formatFleet(visit.fleet)} sim</span>
             {visit.flags.map((f) => <span key={f} className="badge warn">{FLAG_TEXT[f]}</span>)}
-            <button type="button" style={{ marginLeft: 'auto' }} onClick={() => removeVisit(visit)}>Remove visit</button>
+            <button type="button" className="btn quiet danger" style={{ marginLeft: 'auto' }} onClick={() => removeVisit(visit)}>Remove visit</button>
           </div>
           {visit.acceptedByName && <div style={muted}>Saved by {visit.acceptedByName}</div>}
           {visit.pilots.map((p) => (
@@ -195,7 +281,8 @@ function PlannedChecksSection() {
           </div>
           {controls(row, { withDate: true })}
         </div>
-      )))}
+        );
+      })}
     </div>
   );
 }
@@ -286,7 +373,7 @@ function OtherPlanningItemsSection() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Other planning items - not tied to a specific crew member or check type</div>
-        <button onClick={openCreateForm}>{showForm ? 'Cancel' : 'Add planning item'}</button>
+        <button type="button" className={showForm ? 'btn quiet' : 'btn primary'} onClick={openCreateForm}>{showForm ? 'Cancel' : 'Add planning item'}</button>
       </div>
 
       {showForm && (
@@ -294,7 +381,7 @@ function OtherPlanningItemsSection() {
           <div className="field"><label>Title</label><input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></div>
           <div className="field"><label>Planned date (optional)</label><DateInput value={form.plannedDate} onChange={(e) => setForm({ ...form, plannedDate: e.target.value })} /></div>
           <div className="field"><label>Notes (optional)</label><textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} style={{ minHeight: 60 }} /></div>
-          <button type="submit" className="primary">{editingId ? 'Save changes' : 'Add'}</button>
+          <button type="submit" className="btn primary">{editingId ? 'Save changes' : 'Add'}</button>
         </form>
       )}
       {error && <div className="error-text">{error}</div>}
@@ -308,8 +395,8 @@ function OtherPlanningItemsSection() {
               {n.plannedDate && <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Planned for {formatDate(n.plannedDate)}</div>}
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
-              <button onClick={() => openEditForm(n)}>Edit</button>
-              <button onClick={() => remove(n.id)}>Delete</button>
+              <button type="button" className="btn quiet" onClick={() => openEditForm(n)}>Edit</button>
+              <button type="button" className="btn quiet danger" onClick={() => remove(n.id)}>Delete</button>
             </div>
           </div>
           {n.notes && <div style={{ fontSize: 13, marginTop: 6 }}>{n.notes}</div>}
@@ -372,12 +459,8 @@ function RosteredButton({ item, onToggle, saving }) {
       type="button"
       onClick={onToggle}
       disabled={saving}
-      style={{
-        marginTop: 6, fontSize: 11, padding: '3px 8px', borderRadius: 4, cursor: 'pointer',
-        border: isRostered ? '1px solid #1e5c1e' : '1px solid var(--border-strong)',
-        background: isRostered ? '#d7f0d7' : 'var(--surface-2)',
-        color: isRostered ? '#1e5c1e' : 'inherit',
-      }}
+      className={isRostered ? 'btn done' : 'btn'}
+      style={{ marginTop: 6, fontSize: 12, padding: '5px 10px' }}
     >{isRostered ? '✓ Rostered' : 'Mark rostered'}</button>
   );
 }
@@ -647,29 +730,33 @@ const PLANNING_TABS = [
   { key: 'other', label: 'Other Planning Items' },
 ];
 
+// The Training Coordinator's two halves.
+function CoordinatorTab() {
+  const [part, setPart] = useState('sim');
+  return (
+    <div>
+      <div className="segmented" role="group" aria-label="Coordinator">
+        {[['sim', 'Simulator'], ['ground', 'Ground courses']].map(([key, label]) => (
+          <button key={key} type="button" className={part === key ? 'active' : ''} aria-pressed={part === key} onClick={() => setPart(key)}>{label}</button>
+        ))}
+      </div>
+      {part === 'sim' ? <TrainingCoordinatorSection /> : <GroundCoordinator />}
+    </div>
+  );
+}
+
 export function Planning() {
   const [tab, setTab] = useState('checks');
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: '1rem' }}>
-        {PLANNING_TABS.map((t) => (
-          <div
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            style={{
-              padding: '6px 12px', border: '0.5px solid var(--border-strong)', borderRadius: 8,
-              cursor: 'pointer', fontSize: 13,
-              background: tab === t.key ? 'var(--bg-accent)' : 'var(--surface-2)',
-              color: tab === t.key ? 'var(--text-accent)' : 'inherit',
-            }}
-          >{t.label}</div>
-        ))}
+      <div className="tab-bar-scroll">
+        <TabBar tabs={PLANNING_TABS} active={tab} onSelect={setTab} />
       </div>
       {tab === 'checks' && <PlannedChecksSection />}
       {tab === 'competencies' && <PlannedCompetenciesSection />}
       {tab === 'ipcPcSpacing' && <IpcPcSpacingSection />}
-      {tab === 'coordinator' && <TrainingCoordinatorSection />}
+      {tab === 'coordinator' && <CoordinatorTab />}
       {tab === 'other' && <OtherPlanningItemsSection />}
     </div>
   );

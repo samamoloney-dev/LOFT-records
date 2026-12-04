@@ -11,6 +11,7 @@ const { ADMIN_ROLES, requireRole } = require('../middleware/roles');
 const { logAction } = require('../lib/audit');
 const { localDateString } = require('../lib/currency');
 const planner = require('../lib/simPlanner');
+const { inTransaction, fillPlannedDate, clearPlannedDate, isRealDay } = require('../lib/plannedDates');
 const { listCrewWithCurrency } = require('./crew');
 
 const router = express.Router();
@@ -26,11 +27,7 @@ const FLEET_LABELS = { DASH_8: 'Dash 8', FOKKER_100: 'Fokker 100', METRO_23: 'Me
 const CHECK_KEY = { IPC: 'ipc', PC: 'proficiencyCheck' };
 const day = (column) => `to_char(${column}, 'YYYY-MM-DD')`;
 
-// A real calendar day, e.g. not 31 February or a five-digit year.
-const dateString = z.string().regex(/^20\d\d-\d\d-\d\d$/).refine((s) => {
-  const ms = Date.parse(`${s}T00:00:00Z`);
-  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === s;
-}, 'Not a real date');
+const dateString = z.string().refine(isRealDay, 'Not a real date');
 
 // Every current pilot with what the planner needs to know about them.
 async function loadPilots(today) {
@@ -249,37 +246,16 @@ router.post('/visits', async (req, res) => {
   }
 
   const { rows: userRows } = await pool.query('SELECT name FROM users WHERE id = $1', [req.user.id]);
-  const client = await pool.connect();
-  let visitId;
-  try {
-    await client.query('BEGIN');
+  const visitId = await inTransaction(async (client) => {
     const saved = [];
-    for (const p of pilots) {
-      // "filled" records that this save put the date there, so that removing the
-      // visit leaves alone a date that was already on the profile. A new date
-      // needs rostering again; the assigned examiner and any reason stay.
-      const { rowCount } = await client.query(
-        `INSERT INTO crew_planned_checks (crew_member_id, check_key, planned_date, rostered)
-         VALUES ($1, $2, $3, false)
-         ON CONFLICT (crew_member_id, check_key) DO UPDATE SET planned_date = $3, rostered = false
-         WHERE crew_planned_checks.planned_date IS DISTINCT FROM $3::date`,
-        [p.crewMemberId, CHECK_KEY[p.kind], day2],
-      );
-      saved.push({ ...p, filled: rowCount > 0 });
-    }
+    for (const p of pilots) saved.push({ ...p, filled: await fillPlannedDate(client, p.crewMemberId, CHECK_KEY[p.kind], day2) });
     const { rows } = await client.query(
       `INSERT INTO sim_visits (fleet, day1, day2, pilots, accepted_by, accepted_by_name)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
       [fleet, day1, day2, JSON.stringify(saved), req.user.id, userRows[0]?.name || null],
     );
-    visitId = rows[0].id;
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+    return rows[0].id;
+  });
   await logAction({ userId: req.user.id, action: 'CREATE', targetTable: 'sim_visits', targetId: visitId });
   for (const id of ids) {
     await logAction({ userId: req.user.id, action: 'UPDATE', targetTable: 'crew_planned_checks', targetId: id });
@@ -288,32 +264,13 @@ router.post('/visits', async (req, res) => {
 });
 
 router.delete('/visits/:id', async (req, res) => {
-  const client = await pool.connect();
-  let rows;
-  try {
-    await client.query('BEGIN');
-    ({ rows } = await client.query(`DELETE FROM sim_visits WHERE id = $1 RETURNING id, ${day('day2')} AS day2, pilots`, [req.params.id]));
-    for (const p of rows[0]?.pilots || []) {
-      if (!p.filled) continue;
-      // Only if the box still holds this visit's date. A row kept for its reason
-      // just loses the date, as when the box is cleared on the profile.
-      const box = [p.crewMemberId, CHECK_KEY[p.kind], rows[0].day2];
-      await client.query(
-        'DELETE FROM crew_planned_checks WHERE crew_member_id = $1 AND check_key = $2 AND planned_date = $3 AND reason IS NULL',
-        box,
-      );
-      await client.query(
-        'UPDATE crew_planned_checks SET planned_date = NULL, rostered = false WHERE crew_member_id = $1 AND check_key = $2 AND planned_date = $3',
-        box,
-      );
+  const rows = await inTransaction(async (client) => {
+    const removed = await client.query(`DELETE FROM sim_visits WHERE id = $1 RETURNING id, ${day('day2')} AS day2, pilots`, [req.params.id]);
+    for (const p of removed.rows[0]?.pilots || []) {
+      if (p.filled) await clearPlannedDate(client, p.crewMemberId, CHECK_KEY[p.kind], removed.rows[0].day2);
     }
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+    return removed.rows;
+  });
   if (rows.length === 0) return res.status(404).json({ error: 'Not found' });
   await logAction({ userId: req.user.id, action: 'DELETE', targetTable: 'sim_visits', targetId: rows[0].id });
   res.status(204).send();

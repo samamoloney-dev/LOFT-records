@@ -53,7 +53,7 @@ function VisitCard({ visit, busy, onAccept }) {
         </div>
       ))}
       {!editing && (
-        <button type="button" style={{ marginTop: 6 }} disabled={busy} onClick={() => setEditing(true)}>Accept…</button>
+        <button type="button" className="btn" style={{ marginTop: 8 }} disabled={busy} onClick={() => setEditing(true)}>Accept…</button>
       )}
       {editing && (
         <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -63,8 +63,8 @@ function VisitCard({ visit, busy, onAccept }) {
           <label style={{ width: 190 }}><span style={secondary}>Day 2 (check)</span>
             <DateInput value={day2} onChange={(e) => setDay2(e.target.value)} aria-label="Day 2" />
           </label>
-          <button type="button" className="primary" disabled={busy || !day1 || !day2} onClick={() => onAccept(visit, day1, day2)}>Save accepted dates</button>
-          <button type="button" disabled={busy} onClick={() => { setEditing(false); setDay1(visit.day1); setDay2(visit.day2); }}>Cancel</button>
+          <button type="button" className="btn primary" disabled={busy || !day1 || !day2} onClick={() => onAccept(visit, day1, day2)}>Save accepted dates</button>
+          <button type="button" className="btn quiet" disabled={busy} onClick={() => { setEditing(false); setDay1(visit.day1); setDay2(visit.day2); }}>Cancel</button>
         </div>
       )}
     </div>
@@ -83,7 +83,7 @@ function AddVisit({ pilots, busy, onAdd }) {
 
   const reset = () => { setOpen(false); setChosen([NO_PILOT, NO_PILOT]); setDay1(''); setDay2(''); };
   if (!open) {
-    return <button type="button" style={{ marginBottom: '1rem' }} onClick={() => setOpen(true)}>Add a visit…</button>;
+    return <button type="button" className="btn primary" style={{ marginBottom: '1rem' }} onClick={() => setOpen(true)}>Add a visit…</button>;
   }
 
   const byId = new Map(pilots.map((p) => [p.crewMemberId, p]));
@@ -153,7 +153,7 @@ function AddVisit({ pilots, busy, onAdd }) {
       })}
       <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
         <button
-          type="button" className="primary" disabled={busy || !members.length || !day1 || !day2}
+          type="button" className="btn primary" disabled={busy || !members.length || !day1 || !day2}
           onClick={async () => {
             const saved = await onAdd({
               fleet: members[0].pilot.fleet, day1, day2,
@@ -164,7 +164,7 @@ function AddVisit({ pilots, busy, onAdd }) {
         >
           Save visit
         </button>
-        <button type="button" disabled={busy} onClick={reset}>Cancel</button>
+        <button type="button" className="btn quiet" disabled={busy} onClick={reset}>Cancel</button>
       </div>
     </div>
   );
@@ -254,7 +254,7 @@ export function TrainingCoordinatorSection() {
           {toConfirm.map((p) => (
             <div key={p.crewMemberId} style={{ ...line, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
               <span><PilotLink id={p.crewMemberId} name={p.name} /> flew an IPC on {formatDate(p.lastIpc)}. Valid to <strong>{formatDate(p.ipcValidTo)}</strong>?</span>
-              <button type="button" disabled={busy} onClick={() => saveSetting(p.crewMemberId, { ipcValidTo: p.ipcValidTo })}>Confirm</button>
+              <button type="button" className="btn" disabled={busy} onClick={() => saveSetting(p.crewMemberId, { ipcValidTo: p.ipcValidTo })}>Confirm</button>
               <span style={secondary}>If not, change it under Pilot details below.</span>
             </div>
           ))}
@@ -268,7 +268,7 @@ export function TrainingCoordinatorSection() {
             <div key={a.crewMemberId} style={{ ...line, fontSize: 13 }}>
               <PilotLink id={a.crewMemberId} name={a.name} /> · {formatFleet(a.fleet)} · <span style={{ color: 'var(--text-danger)' }}>{ATTENTION_TEXT[a.reason](a)}</span>
               {byId.has(a.crewMemberId) && (
-                <button type="button" style={{ marginLeft: 8 }} disabled={busy} onClick={() => leaveOut(byId.get(a.crewMemberId))}>Leave out</button>
+                <button type="button" className="btn quiet" style={{ marginLeft: 8 }} disabled={busy} onClick={() => leaveOut(byId.get(a.crewMemberId))}>Leave out</button>
               )}
             </div>
           ))}
@@ -306,7 +306,7 @@ export function TrainingCoordinatorSection() {
               <span style={{ minWidth: 240 }}>
                 <PilotLink id={p.crewMemberId} name={p.name} /> · {formatFleet(p.fleet)} · last day {formatDate(p.lastDay)}
               </span>
-              <button type="button" disabled={busy} onClick={() => saveSetting(p.crewMemberId, { lastDay: null })}>Not leaving</button>
+              <button type="button" className="btn quiet" disabled={busy} onClick={() => saveSetting(p.crewMemberId, { lastDay: null })}>Not leaving</button>
               {p.lastDay < data.today && <span style={{ color: 'var(--text-danger)' }}>Their last day has passed: archive their profile.</span>}
               {bookedAfter(p).map((v) => (
                 <span key={`${v.day1}-${v.day2}`} style={{ color: 'var(--text-danger)' }}>Booked after their last day: {longDay(v.day2)}</span>
@@ -336,14 +336,14 @@ export function TrainingCoordinatorSection() {
           {leftOut.map((p) => (
             <div key={p.crewMemberId} style={{ ...line, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
               <span style={{ minWidth: 240 }}><PilotLink id={p.crewMemberId} name={p.name} /> · {formatFleet(p.fleet)} · {formatTraineeRole(p.rank)}</span>
-              <button type="button" disabled={busy} onClick={() => saveSetting(p.crewMemberId, { excluded: false })}>Put back</button>
+              <button type="button" className="btn quiet" disabled={busy} onClick={() => saveSetting(p.crewMemberId, { excluded: false })}>Put back</button>
             </div>
           ))}
         </div>
       )}
 
       <div className="card">
-        <button type="button" onClick={() => setShowPilots((s) => !s)} aria-expanded={showPilots}>
+        <button type="button" className="btn" onClick={() => setShowPilots((s) => !s)} aria-expanded={showPilots}>
           {showPilots ? 'Hide pilot details' : 'Pilot details (IPC month, seat, last day, leave out)'}
         </button>
         {showPilots && (
@@ -387,7 +387,7 @@ export function TrainingCoordinatorSection() {
                     />
                   </span>
                 </label>
-                <button type="button" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => leaveOut(p)}>Leave out</button>
+                <button type="button" className="btn quiet" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => leaveOut(p)}>Leave out</button>
               </div>
             ))}
           </div>

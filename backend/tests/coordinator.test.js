@@ -1,5 +1,5 @@
 // Training Coordinator: the operator's rules for suggested simulator dates, and
-// that the tab never writes to a crew profile. All pilots here are made up.
+// which planned dates saving or removing a visit touches. All pilots are made up.
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import app from '../src/server.js';
@@ -236,6 +236,14 @@ async function crewPilot(lastName, role = 'CAPTAIN', userId = null) {
   return rows[0].id;
 }
 
+async function plannedDates() {
+  const { rows } = await pool.query(
+    `SELECT crew_member_id AS id, check_key AS key, to_char(planned_date, 'YYYY-MM-DD') AS date, rostered
+     FROM crew_planned_checks ORDER BY crew_member_id, check_key`,
+  );
+  return rows;
+}
+
 describe('coordinator access and saving', () => {
   it('is open to HOTC, HOFO, Flight Ops Admin, Alternate and Safety Manager only', async () => {
     for (const role of ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN', 'ALTERNATE', 'SAFETY_MANAGER']) {
@@ -247,7 +255,7 @@ describe('coordinator access and saving', () => {
     expect((await agent.post('/api/coordinator/visits').send({})).status).toBe(403);
   });
 
-  it('suggests a pair, keeps an accepted visit to itself, and refuses a double booking', async () => {
+  it('suggests a pair, fills their planned dates on accepting, and refuses a double booking', async () => {
     const { agent } = await signedIn('HOFO', 'hofo@test.local');
     const captain = await crewPilot('Captain');
     const officer = await crewPilot('Officer', 'FIRST_OFFICER');
@@ -260,8 +268,9 @@ describe('coordinator access and saving', () => {
     const body = { fleet: visit.fleet, day1: visit.day1, day2: visit.day2, pilots: visit.pilots.map((p) => ({ crewMemberId: p.crewMemberId, kind: p.kind })) };
     const saved = await agent.post('/api/coordinator/visits').send(body);
     expect(saved.status).toBe(201);
-    const { rows } = await pool.query('SELECT count(*)::int AS n FROM crew_planned_checks');
-    expect(rows[0].n).toBe(0);
+    expect(await plannedDates()).toEqual(visit.pilots
+      .map((p) => ({ id: p.crewMemberId, key: p.kind === 'IPC' ? 'ipc' : 'proficiencyCheck', date: visit.day2, rostered: false }))
+      .sort((a, b) => a.id.localeCompare(b.id)));
 
     const after = await agent.get('/api/coordinator');
     expect(after.body.visits.find((v) => v.id === saved.body.id)).toMatchObject({ source: 'accepted', acceptedByName: 'HOFO user', day1: visit.day1 });
@@ -272,7 +281,71 @@ describe('coordinator access and saving', () => {
     expect(clash.status).toBe(409);
 
     expect((await agent.delete(`/api/coordinator/visits/${saved.body.id}`)).status).toBe(204);
-    expect((await agent.get('/api/coordinator')).body.visits.some((v) => v.source === 'accepted')).toBe(false);
+    const removed = (await agent.get('/api/coordinator')).body.visits;
+    expect(removed.some((v) => v.source !== 'suggested')).toBe(false);
+    expect(await plannedDates()).toEqual([]);
+  });
+
+  it('saves a visit chosen by hand, shown once with both of its days', async () => {
+    const { agent } = await signedIn('HOTC', 'hotc@test.local');
+    const captain = await crewPilot('Captain');
+    const officer = await crewPilot('Officer', 'FIRST_OFFICER');
+    const today = new Date().toISOString().slice(0, 10);
+    // Days apart, as a Fokker booking or an unusual one can be.
+    const day1 = addDays(today, 20);
+    const day2 = addDays(today, 23);
+    // One pilot already had the date typed in, with a reason on the same box.
+    await pool.query(
+      `INSERT INTO crew_planned_checks (crew_member_id, check_key, planned_date, reason, rostered)
+       VALUES ($1, 'ipc', $2, 'Sick Leave', true)`,
+      [captain, day2],
+    );
+    const saved = await agent.post('/api/coordinator/visits').send({
+      fleet: 'DASH_8', day1, day2, pilots: [{ crewMemberId: captain, kind: 'IPC' }, { crewMemberId: officer, kind: 'IPC' }],
+    });
+    expect(saved.status).toBe(201);
+
+    const visits = (await agent.get('/api/coordinator')).body.visits.filter((v) => v.source !== 'suggested');
+    expect(visits).toHaveLength(1);
+    expect(visits[0]).toMatchObject({ source: 'accepted', day1, day2 });
+    expect(visits[0].pilots.map((p) => p.onProfile)).toEqual([true, true]);
+
+    // Removing takes back only the date the visit put there.
+    expect((await agent.delete(`/api/coordinator/visits/${saved.body.id}`)).status).toBe(204);
+    expect(await plannedDates()).toEqual([{ id: captain, key: 'ipc', date: day2, rostered: true }]);
+  });
+
+  it('lets a date changed on the profile replace the saved visit, and a new one be added', async () => {
+    const { agent } = await signedIn('HOTC', 'hotc@test.local');
+    const id = await crewPilot('Moved');
+    const today = new Date().toISOString().slice(0, 10);
+    const body = (n) => ({ fleet: 'DASH_8', day1: addDays(today, n - 1), day2: addDays(today, n), pilots: [{ crewMemberId: id, kind: 'IPC' }] });
+    const first = await agent.post('/api/coordinator/visits').send(body(20));
+    expect(first.status).toBe(201);
+    await pool.query('UPDATE crew_planned_checks SET planned_date = $2 WHERE crew_member_id = $1', [id, addDays(today, 40)]);
+    expect((await agent.get('/api/coordinator')).body.visits.some((v) => v.id === first.body.id)).toBe(false);
+
+    expect((await agent.post('/api/coordinator/visits').send(body(30))).status).toBe(201);
+    // Removing the replaced visit leaves the newer date alone.
+    expect((await agent.delete(`/api/coordinator/visits/${first.body.id}`)).status).toBe(204);
+    expect(await plannedDates()).toEqual([{ id, key: 'ipc', date: addDays(today, 30), rostered: false }]);
+  });
+
+  it('leaves someone out of the suggestions until they are put back', async () => {
+    const { agent } = await signedIn('HOTC', 'hotc@test.local');
+    const external = await crewPilot('External');
+    const officer = await crewPilot('Officer', 'FIRST_OFFICER');
+    const listed = (body) => body.visits.filter((v) => v.pilots.some((p) => p.crewMemberId === external));
+
+    expect((await agent.patch(`/api/coordinator/pilots/${external}`).send({ excluded: true })).status).toBe(200);
+    const out = (await agent.get('/api/coordinator')).body;
+    expect(listed(out)).toEqual([]);
+    expect(out.attention.some((a) => a.crewMemberId === external)).toBe(false);
+    expect(out.pilots.find((p) => p.crewMemberId === external).excluded).toBe(true);
+    expect(out.visits.some((v) => v.pilots.some((p) => p.crewMemberId === officer))).toBe(true);
+
+    expect((await agent.patch(`/api/coordinator/pilots/${external}`).send({ excluded: false })).status).toBe(200);
+    expect(listed((await agent.get('/api/coordinator')).body).length).toBeGreaterThan(0);
   });
 
   it('stores the IPC month as its last day, and picks up either-seat from the staff role', async () => {

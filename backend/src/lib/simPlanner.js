@@ -17,6 +17,8 @@
 //  - A visit is 2 days and the check is flown on the second.
 //  - Pilots still in training only get the combined IPC/PC, on or after the date
 //    entered for them.
+//  - Someone left out gets no suggestions and is nobody's partner. Dates already
+//    booked for them still show, as the sim is taken.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HORIZON_MONTHS = 12;
@@ -193,6 +195,14 @@ function pairingFlags(states) {
   return compatible(states[0], states[1]) ? [] : ['SAME_RANK'];
 }
 
+// An accepted visit is replaced for a pilot once a different date near it has
+// been entered on their profile. Saving a visit puts day 2 on the profile, so
+// that date being there means it still stands.
+function replacedOnProfile(planned, day2, today) {
+  const near = (planned || []).filter((d) => d.date >= today && Math.abs(diffDays(d.date, day2)) <= 92);
+  return near.length > 0 && !near.some((d) => d.date === day2);
+}
+
 // Counts any booked dates that satisfy the pilot's next visit. A booking more
 // than 2 months after the latest date can't be that visit, so one is suggested
 // in front of it.
@@ -219,7 +229,7 @@ function planSimVisits({ today, pilots, accepted = [] }) {
   const busy = Object.fromEntries(SIM_FLEETS.map((f) => [f, new Set()]));
   const states = pilots
     .filter((p) => SIM_FLEETS.includes(p.fleet))
-    .map((p) => ({ ...p, events: p.events.map((e) => ({ ...e })), fixed: [], stopped: false }));
+    .map((p) => ({ ...p, events: p.events.map((e) => ({ ...e })), fixed: [], covered: new Set(), stopped: !!p.excluded }));
   const byId = new Map(states.map((s) => [s.id, s]));
   const fixedEntries = [];
   const visits = [];
@@ -232,7 +242,8 @@ function planSimVisits({ today, pilots, accepted = [] }) {
   };
 
   // Accepted visits still to come. A date entered on the pilot's own profile is
-  // the real booking, so it replaces an accepted date within 3 months of it.
+  // the real booking, so a different one within 3 months replaces the accepted
+  // date. The same date is the visit itself and is not counted twice.
   for (const a of accepted) {
     if (a.day2 < today || !busy[a.fleet]) continue;
     const entry = { id: a.id, source: 'accepted', fleet: a.fleet, day1: a.day1, day2: a.day2, pilots: [], states: [] };
@@ -240,9 +251,10 @@ function planSimVisits({ today, pilots, accepted = [] }) {
     for (const p of a.pilots) {
       const state = byId.get(p.crewMemberId);
       if (!state) continue;
-      if ((state.planned || []).some((d) => d.date >= today && Math.abs(diffDays(d.date, a.day2)) <= 92)) continue;
+      if (replacedOnProfile(state.planned, a.day2, today)) continue;
       if (state.events.some((e) => Math.abs(diffDays(e.date, a.day2)) <= SAME_VISIT_DAYS)) continue;
       state.fixed.push({ date: a.day2, kind: p.kind, entry });
+      state.covered.add(a.day2);
       kept += 1;
     }
     // Nobody left in it (booked on profiles, or already flown): it drops away.
@@ -254,7 +266,7 @@ function planSimVisits({ today, pilots, accepted = [] }) {
   for (const state of states) {
     const byDate = new Map();
     for (const d of state.planned || []) {
-      if (d.date < today) continue;
+      if (d.date < today || state.covered.has(d.date)) continue;
       byDate.set(d.date, d.kind === 'IPC' || byDate.get(d.date) === 'IPC' ? 'IPC' : 'PC');
     }
     for (const [date, kind] of byDate) {
@@ -347,5 +359,5 @@ function planSimVisits({ today, pilots, accepted = [] }) {
 }
 
 module.exports = {
-  SIM_FLEETS, addDays, addMonths, endOfMonth, nextIpcValidTo, mergeEvents, resolveIpcValidTo, latestProficiencyDate, nextNeed, planSimVisits,
+  SIM_FLEETS, addDays, addMonths, endOfMonth, nextIpcValidTo, mergeEvents, resolveIpcValidTo, latestProficiencyDate, nextNeed, replacedOnProfile, planSimVisits,
 };

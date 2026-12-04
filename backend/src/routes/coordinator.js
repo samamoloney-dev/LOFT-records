@@ -1,6 +1,8 @@
 // Training Coordinator: suggested simulator dates for pilots' IPC and PC visits.
-// The rules are in lib/simPlanner.js. It only suggests - accepted visits are
-// kept here, and nothing is ever written to a crew profile.
+// The rules are in lib/simPlanner.js. Suggestions change nothing. Saving a visit
+// (an accepted suggestion, or one added by hand) keeps both days here and puts
+// the check day in each pilot's planned date box; removing it takes back only
+// the dates it put there.
 const express = require('express');
 const { z } = require('zod');
 const pool = require('../../db/pool');
@@ -20,6 +22,8 @@ router.use(requireRole(...ADMIN_ROLES));
 const CONFIRM_IPC_FROM = '2026-12-03';
 const EITHER_SEAT_ROLES = ['TRAINING_CAPTAIN', 'CC', 'EXAMINER'];
 const FLEET_LABELS = { DASH_8: 'Dash 8', FOKKER_100: 'Fokker 100', METRO_23: 'Metro 23' };
+// The planned date box on the crew profile for each kind of visit.
+const CHECK_KEY = { IPC: 'ipc', PC: 'proficiencyCheck' };
 const day = (column) => `to_char(${column}, 'YYYY-MM-DD')`;
 
 // A real calendar day, e.g. not 31 February or a five-digit year.
@@ -56,7 +60,7 @@ async function loadPilots(today) {
     ),
     pool.query(
       `SELECT crew_member_id, ${day('ipc_valid_to')} AS ipc_valid_to, ${day('ipc_basis_date')} AS ipc_basis_date,
-              either_seat, ${day('ready_from')} AS ready_from FROM sim_pilot_settings`,
+              either_seat, ${day('ready_from')} AS ready_from, excluded FROM sim_pilot_settings`,
     ),
   ]);
 
@@ -89,6 +93,7 @@ async function loadPilots(today) {
       // Still in ground school or LOFT, as the rest of the system sees it.
       training: !!m.currency?.ipc?.trainingGate,
       readyFrom: own.ready_from || null,
+      excluded: !!own.excluded,
       events,
       validTo: ipc.validTo,
       lastIpc: ipc.lastIpc,
@@ -113,15 +118,21 @@ router.get('/', async (req, res) => {
   const [pilots, accepted] = await Promise.all([loadPilots(today), loadAccepted()]);
   const plan = planner.planSimVisits({ today, pilots, accepted });
   const acceptedBy = new Map(accepted.map((a) => [a.id, a.acceptedByName]));
+  const plannedBy = new Map(pilots.map((p) => [p.id, p.planned]));
+  const onProfile = (id, date) => (plannedBy.get(id) || []).some((d) => d.date === date);
 
   // Pilots who can't be planned at all, ahead of those overdue or without a day.
   const unplanned = pilots
-    .filter((p) => !p.fleet || (!p.training && p.events.length === 0))
+    .filter((p) => !p.excluded && (!p.fleet || (!p.training && p.events.length === 0)))
     .map((p) => ({ crewMemberId: p.id, name: p.name, fleet: p.fleet, reason: p.fleet ? 'NO_DATES' : 'NO_FLEET', kind: null, latest: null }));
 
   res.json({
     today,
-    visits: plan.visits.map((v) => ({ ...v, acceptedByName: (v.id && acceptedBy.get(v.id)) || null })),
+    visits: plan.visits.map((v) => ({
+      ...v,
+      pilots: v.pilots.map((p) => ({ ...p, onProfile: onProfile(p.crewMemberId, v.day2) })),
+      acceptedByName: (v.id && acceptedBy.get(v.id)) || null,
+    })),
     attention: [...plan.attention, ...unplanned],
     pilots: pilots.map((p) => {
       const need = planner.nextNeed(p, today);
@@ -134,6 +145,7 @@ router.get('/', async (req, res) => {
         eitherSeat: p.eitherSeat,
         training: p.training,
         readyFrom: p.readyFrom,
+        excluded: p.excluded,
         lastCheck: last?.date || null,
         lastIpc: p.lastIpc,
         ipcValidTo: p.validTo,
@@ -141,6 +153,9 @@ router.get('/', async (req, res) => {
         ipcEntered: p.ipcEntered,
         nextKind: need?.kind || null,
         latest: p.training ? planner.latestProficiencyDate(p.events) : need?.latest || null,
+        // Before this day an IPC would lose the expiry month.
+        ipcWindowOpens: p.validTo ? planner.addMonths(p.validTo, -3) : null,
+        planned: p.planned,
       };
     }),
   });
@@ -150,6 +165,7 @@ const settingsSchema = z.object({
   ipcValidTo: dateString.nullable().optional(),
   eitherSeat: z.boolean().optional(),
   readyFrom: dateString.nullable().optional(),
+  excluded: z.boolean().optional(),
 }).strict();
 
 router.patch('/pilots/:crewMemberId', async (req, res) => {
@@ -167,6 +183,7 @@ router.patch('/pilots/:crewMemberId', async (req, res) => {
   }
   if (d.eitherSeat !== undefined) changes.either_seat = d.eitherSeat;
   if (d.readyFrom !== undefined) changes.ready_from = d.readyFrom;
+  if (d.excluded !== undefined) changes.excluded = d.excluded;
   const columns = Object.keys(changes);
   if (columns.length === 0) return res.status(400).json({ error: 'Nothing to change' });
 
@@ -188,7 +205,8 @@ const visitSchema = z.object({
   pilots: z.array(z.object({ crewMemberId: z.string().uuid(), kind: z.enum(['IPC', 'PC']) })).min(1).max(2),
 });
 
-// Accept a suggestion, with the dates as shown or as changed by the user.
+// Save a visit: a suggestion as shown or with the days changed, or one the user
+// has chosen themselves.
 router.post('/visits', async (req, res) => {
   const parsed = visitSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Check the dates entered' });
@@ -208,7 +226,11 @@ router.post('/visits', async (req, res) => {
 
   // One pair of a type in the sim on any day, counting accepted visits and the
   // dates already entered on other pilots' profiles.
-  const upcoming = (await loadAccepted()).filter((a) => a.day2 >= today);
+  // A pilot since given a different date on their profile has left the visit.
+  const upcoming = (await loadAccepted())
+    .filter((a) => a.day2 >= today)
+    .map((a) => ({ ...a, pilots: a.pilots.filter((p) => !planner.replacedOnProfile(byId.get(p.crewMemberId)?.planned, a.day2, today)) }))
+    .filter((a) => a.pilots.length);
   const days = [day1, day2];
   if (upcoming.some((a) => a.fleet === fleet && (days.includes(a.day1) || days.includes(a.day2)))) {
     return res.status(409).json({ error: `Another ${FLEET_LABELS[fleet]} visit is already accepted on one of those days` });
@@ -222,17 +244,71 @@ router.post('/visits', async (req, res) => {
   }
 
   const { rows: userRows } = await pool.query('SELECT name FROM users WHERE id = $1', [req.user.id]);
-  const { rows } = await pool.query(
-    `INSERT INTO sim_visits (fleet, day1, day2, pilots, accepted_by, accepted_by_name)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-    [fleet, day1, day2, JSON.stringify(pilots), req.user.id, userRows[0]?.name || null],
-  );
-  await logAction({ userId: req.user.id, action: 'CREATE', targetTable: 'sim_visits', targetId: rows[0].id });
-  res.status(201).json({ id: rows[0].id });
+  const client = await pool.connect();
+  let visitId;
+  try {
+    await client.query('BEGIN');
+    const saved = [];
+    for (const p of pilots) {
+      // "filled" records that this save put the date there, so that removing the
+      // visit leaves alone a date that was already on the profile. A new date
+      // needs rostering again; the assigned examiner and any reason stay.
+      const { rowCount } = await client.query(
+        `INSERT INTO crew_planned_checks (crew_member_id, check_key, planned_date, rostered)
+         VALUES ($1, $2, $3, false)
+         ON CONFLICT (crew_member_id, check_key) DO UPDATE SET planned_date = $3, rostered = false
+         WHERE crew_planned_checks.planned_date IS DISTINCT FROM $3::date`,
+        [p.crewMemberId, CHECK_KEY[p.kind], day2],
+      );
+      saved.push({ ...p, filled: rowCount > 0 });
+    }
+    const { rows } = await client.query(
+      `INSERT INTO sim_visits (fleet, day1, day2, pilots, accepted_by, accepted_by_name)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [fleet, day1, day2, JSON.stringify(saved), req.user.id, userRows[0]?.name || null],
+    );
+    visitId = rows[0].id;
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+  await logAction({ userId: req.user.id, action: 'CREATE', targetTable: 'sim_visits', targetId: visitId });
+  for (const id of ids) {
+    await logAction({ userId: req.user.id, action: 'UPDATE', targetTable: 'crew_planned_checks', targetId: id });
+  }
+  res.status(201).json({ id: visitId });
 });
 
 router.delete('/visits/:id', async (req, res) => {
-  const { rows } = await pool.query('DELETE FROM sim_visits WHERE id = $1 RETURNING id', [req.params.id]);
+  const client = await pool.connect();
+  let rows;
+  try {
+    await client.query('BEGIN');
+    ({ rows } = await client.query(`DELETE FROM sim_visits WHERE id = $1 RETURNING id, ${day('day2')} AS day2, pilots`, [req.params.id]));
+    for (const p of rows[0]?.pilots || []) {
+      if (!p.filled) continue;
+      // Only if the box still holds this visit's date. A row kept for its reason
+      // just loses the date, as when the box is cleared on the profile.
+      const box = [p.crewMemberId, CHECK_KEY[p.kind], rows[0].day2];
+      await client.query(
+        'DELETE FROM crew_planned_checks WHERE crew_member_id = $1 AND check_key = $2 AND planned_date = $3 AND reason IS NULL',
+        box,
+      );
+      await client.query(
+        'UPDATE crew_planned_checks SET planned_date = NULL, rostered = false WHERE crew_member_id = $1 AND check_key = $2 AND planned_date = $3',
+        box,
+      );
+    }
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
   if (rows.length === 0) return res.status(404).json({ error: 'Not found' });
   await logAction({ userId: req.user.id, action: 'DELETE', targetTable: 'sim_visits', targetId: rows[0].id });
   res.status(204).send();

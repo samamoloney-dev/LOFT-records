@@ -6,8 +6,8 @@ import { DateInput } from '../components/DateInput';
 
 // Planning > Training Coordinator: suggested simulator dates for IPC and PC
 // visits over the next 12 months. The rules are on the server
-// (backend/src/lib/simPlanner.js). Suggestions only - nothing here changes a
-// crew profile or its planned dates.
+// (backend/src/lib/simPlanner.js). Suggestions change nothing; accepting one, or
+// adding a visit, also fills the planned date on each pilot's profile.
 
 const FLEETS = ['DASH_8', 'FOKKER_100', 'METRO_23'];
 const secondary = { fontSize: 12, color: 'var(--text-secondary)' };
@@ -55,6 +55,7 @@ function VisitCard({ visit, busy, onAccept, onRemove }) {
             <span style={secondary}> · latest {formatDate(p.latest)}{p.daysEarly > 0 ? ` · ${p.daysEarly} ${p.daysEarly === 1 ? 'day' : 'days'} early` : ''}</span>
           )}
           {p.late && <span className="badge fail" style={{ marginLeft: 6 }}>After latest date</span>}
+          {visit.source === 'accepted' && !p.onProfile && <span style={secondary}> · no planned date on profile</span>}
         </div>
       ))}
       {visit.source === 'accepted' && (
@@ -82,6 +83,103 @@ function VisitCard({ visit, busy, onAccept, onRemove }) {
   );
 }
 
+const BOX_LABEL = { IPC: 'IPC', PC: 'Proficiency Check' };
+const NO_PILOT = { id: '', kind: '' };
+
+// A visit the user has chosen themselves: one or two pilots and both days.
+function AddVisit({ pilots, busy, onAdd }) {
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState([NO_PILOT, NO_PILOT]);
+  const [day1, setDay1] = useState('');
+  const [day2, setDay2] = useState('');
+
+  const reset = () => { setOpen(false); setChosen([NO_PILOT, NO_PILOT]); setDay1(''); setDay2(''); };
+  if (!open) {
+    return <button type="button" style={{ marginBottom: '1rem' }} onClick={() => setOpen(true)}>Add a visit…</button>;
+  }
+
+  const byId = new Map(pilots.map((p) => [p.crewMemberId, p]));
+  const first = byId.get(chosen[0].id);
+  // An IPC unless the check day is too early to keep the expiry month.
+  const kindFor = (p, kind) => kind || (!p.training && day2 && p.ipcWindowOpens && day2 < p.ipcWindowOpens ? 'PC' : 'IPC');
+  const members = chosen.filter((c) => byId.has(c.id)).map((c) => ({ pilot: byId.get(c.id), kind: kindFor(byId.get(c.id), c.kind) }));
+  const set = (i, change) => setChosen((rows) => rows.map((row, n) => (n === i ? { ...row, ...change } : row)));
+
+  return (
+    <div className="card">
+      <h3 style={heading}>Add a visit</h3>
+      <div style={secondary}>Saving puts day 2 in each pilot's planned date box on their profile.</div>
+      {chosen.map((row, i) => {
+        const pilot = byId.get(row.id);
+        const options = pilots.filter((p) => p.fleet && (i === 0 || (first && p.fleet === first.fleet && p.crewMemberId !== first.crewMemberId)));
+        const kind = pilot && kindFor(pilot, row.kind);
+        return (
+          <div key={i} style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <label style={{ width: 300 }}>
+              <span style={secondary}>{i === 0 ? 'First pilot' : 'Second pilot (optional)'}</span>
+              <select
+                value={row.id}
+                onChange={(e) => (i === 0 ? setChosen([{ id: e.target.value, kind: '' }, NO_PILOT]) : set(i, { id: e.target.value, kind: '' }))}
+              >
+                <option value="">Choose a pilot</option>
+                {options.map((p) => (
+                  <option key={p.crewMemberId} value={p.crewMemberId}>
+                    {p.name} · {formatFleet(p.fleet)} · {formatTraineeRole(p.rank)}{p.excluded ? ' · left out' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {pilot && (
+              <label style={{ width: 120 }}>
+                <span style={secondary}>Check</span>
+                <select value={kind} onChange={(e) => set(i, { kind: e.target.value })}>
+                  <option value="IPC">IPC/PC</option>
+                  <option value="PC">PC</option>
+                </select>
+              </label>
+            )}
+          </div>
+        );
+      })}
+      <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <label style={{ width: 190 }}><span style={secondary}>Day 1</span>
+          <DateInput value={day1} onChange={(e) => setDay1(e.target.value)} aria-label="Day 1 of the new visit" />
+        </label>
+        <label style={{ width: 190 }}><span style={secondary}>Day 2 (check)</span>
+          <DateInput value={day2} onChange={(e) => setDay2(e.target.value)} aria-label="Day 2 of the new visit" />
+        </label>
+      </div>
+      {members.map(({ pilot, kind }) => {
+        const existing = pilot.planned.find((d) => d.kind === kind);
+        const late = !pilot.training && day2 && pilot.latest && day2 > pilot.latest;
+        return (
+          <div key={pilot.crewMemberId} style={{ fontSize: 13, color: 'var(--text-danger)', marginTop: 6 }}>
+            {late && <div>{pilot.name}: day 2 is after their latest date of {formatDate(pilot.latest)}.</div>}
+            {existing && day2 && existing.date !== day2 && (
+              <div>{pilot.name}: this replaces the planned {BOX_LABEL[kind]} date of {formatDate(existing.date)}.</div>
+            )}
+          </div>
+        );
+      })}
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        <button
+          type="button" className="primary" disabled={busy || !members.length || !day1 || !day2}
+          onClick={async () => {
+            const saved = await onAdd({
+              fleet: members[0].pilot.fleet, day1, day2,
+              pilots: members.map((m) => ({ crewMemberId: m.pilot.crewMemberId, kind: m.kind })),
+            });
+            if (saved) reset();
+          }}
+        >
+          Save visit
+        </button>
+        <button type="button" disabled={busy} onClick={reset}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
 export function TrainingCoordinatorSection() {
   const [data, setData] = useState(null);
   const [fleet, setFleet] = useState('');
@@ -99,15 +197,21 @@ export function TrainingCoordinatorSection() {
     try {
       await change();
       await load();
-    } catch (err) { setError(err.message); } finally { setBusy(false); }
+      return true;
+    } catch (err) { setError(err.message); return false; } finally { setBusy(false); }
   }
 
   const saveSetting = (id, settings) => act(() => api.patch(`/api/coordinator/pilots/${id}`, settings));
   const accept = (visit, day1, day2) => act(() => api.post('/api/coordinator/visits', {
     fleet: visit.fleet, day1, day2, pilots: visit.pilots.map((p) => ({ crewMemberId: p.crewMemberId, kind: p.kind })),
   }));
+  const add = (visit) => act(() => api.post('/api/coordinator/visits', visit));
+  const leaveOut = (p) => {
+    if (!window.confirm(`Leave ${p.name} out of the Training Coordinator? They get no suggested sim dates until you put them back. Their due dates are still tracked everywhere else.`)) return;
+    saveSetting(p.crewMemberId, { excluded: true });
+  };
   const remove = (visit) => {
-    if (!window.confirm(`Remove the accepted visit on ${longDay(visit.day1)} and ${longDay(visit.day2)}?`)) return;
+    if (!window.confirm(`Remove the accepted visit on ${longDay(visit.day1)} and ${longDay(visit.day2)}? The planned dates it filled in are cleared too.`)) return;
     act(() => api.delete(`/api/coordinator/visits/${visit.id}`));
   };
 
@@ -119,15 +223,18 @@ export function TrainingCoordinatorSection() {
   const visits = data.visits.filter(inFleet);
   const attention = data.attention.filter(inFleet);
   const pilots = data.pilots.filter(inFleet).slice().sort((a, b) => FLEETS.indexOf(a.fleet) - FLEETS.indexOf(b.fleet) || a.name.localeCompare(b.name));
-  const toConfirm = pilots.filter((p) => p.ipcNeedsConfirm);
-  const trainees = pilots.filter((p) => p.training);
+  const included = pilots.filter((p) => !p.excluded);
+  const leftOut = pilots.filter((p) => p.excluded);
+  const byId = new Map(pilots.map((p) => [p.crewMemberId, p]));
+  const toConfirm = included.filter((p) => p.ipcNeedsConfirm);
+  const trainees = included.filter((p) => p.training);
   const months = [...new Set(visits.map((v) => monthName(v.day1)))];
 
   return (
     <div>
       <div style={{ ...secondary, marginBottom: 10 }}>
-        Suggested simulator dates for the next 12 months, worked out from the IPC and PC dates in the system. They are suggestions only:
-        nothing here changes a crew profile, so enter the planned dates there once the sim is booked.
+        Suggested simulator dates for the next 12 months, worked out from the IPC and PC dates in the system. Suggestions change nothing.
+        Accepting one, or adding a visit of your own, puts the check day (day 2) in each pilot's planned date box. It does not book the sim.
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: '1rem' }}>
         <label htmlFor="coordinator-fleet" style={secondary}>Aircraft</label>
@@ -137,6 +244,7 @@ export function TrainingCoordinatorSection() {
         </select>
       </div>
       {error && <div className="error-text" role="alert" style={{ marginBottom: 8 }}>{error}</div>}
+      <div><AddVisit pilots={data.pilots.slice().sort((a, b) => a.name.localeCompare(b.name))} busy={busy} onAdd={add} /></div>
 
       {toConfirm.length > 0 && (
         <div className="card">
@@ -157,6 +265,9 @@ export function TrainingCoordinatorSection() {
           {attention.map((a) => (
             <div key={a.crewMemberId} style={{ ...line, fontSize: 13 }}>
               <PilotLink id={a.crewMemberId} name={a.name} /> · {formatFleet(a.fleet)} · <span style={{ color: 'var(--text-danger)' }}>{ATTENTION_TEXT[a.reason](a)}</span>
+              {byId.has(a.crewMemberId) && (
+                <button type="button" style={{ marginLeft: 8 }} disabled={busy} onClick={() => leaveOut(byId.get(a.crewMemberId))}>Leave out</button>
+              )}
             </div>
           ))}
         </div>
@@ -197,16 +308,29 @@ export function TrainingCoordinatorSection() {
         </div>
       ))}
 
+      {leftOut.length > 0 && (
+        <div className="card">
+          <h3 style={heading}>Left out ({leftOut.length})</h3>
+          <div style={secondary}>They arrange their own sim visits and get no suggested dates. Their due dates are still tracked everywhere else.</div>
+          {leftOut.map((p) => (
+            <div key={p.crewMemberId} style={{ ...line, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+              <span style={{ minWidth: 240 }}><PilotLink id={p.crewMemberId} name={p.name} /> · {formatFleet(p.fleet)} · {formatTraineeRole(p.rank)}</span>
+              <button type="button" disabled={busy} onClick={() => saveSetting(p.crewMemberId, { excluded: false })}>Put back</button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="card">
         <button type="button" onClick={() => setShowPilots((s) => !s)} aria-expanded={showPilots}>
-          {showPilots ? 'Hide pilot details' : 'Pilot details (IPC month and seat)'}
+          {showPilots ? 'Hide pilot details' : 'Pilot details (IPC month, seat, leave out)'}
         </button>
         {showPilots && (
           <div style={{ marginTop: 8 }}>
             <div style={secondary}>
               The IPC month is filled in as 12 months from the end of the month of the last IPC. Change it for anyone who renewed early and kept an earlier month.
             </div>
-            {pilots.map((p) => (
+            {included.map((p) => (
               <div key={p.crewMemberId} style={{ ...line, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
                 <span style={{ minWidth: 240 }}>
                   <PilotLink id={p.crewMemberId} name={p.name} /> · {formatFleet(p.fleet)} · {formatTraineeRole(p.rank)}
@@ -233,6 +357,7 @@ export function TrainingCoordinatorSection() {
                     Either seat
                   </label>
                 )}
+                <button type="button" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => leaveOut(p)}>Leave out</button>
               </div>
             ))}
           </div>

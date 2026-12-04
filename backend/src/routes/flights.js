@@ -136,6 +136,8 @@ const updateSchema = z.object({
   date: z.string().optional(),
   assessorSignature: z.string().nullable().optional(),
   candidateSignature: z.string().nullable().optional(),
+  assessorSignatureAt: z.iso.datetime().nullable().optional(),
+  candidateSignatureAt: z.iso.datetime().nullable().optional(),
 });
 
 const UPDATE_COLUMN_MAP = {
@@ -148,6 +150,8 @@ const UPDATE_COLUMN_MAP = {
   date: { column: 'date' },
   assessorSignature: { column: 'assessor_signature' },
   candidateSignature: { column: 'candidate_signature' },
+  assessorSignatureAt: { column: 'assessor_signature_at' },
+  candidateSignatureAt: { column: 'candidate_signature_at' },
 };
 
 router.patch('/:id', async (req, res) => {

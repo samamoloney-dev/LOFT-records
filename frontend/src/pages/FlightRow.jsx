@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { formatDate, formatUserRole } from '../lib/format';
 import { FlightSyllabusList } from './SyllabusPanel';
 import { AutoTextarea } from '../components/AutoTextarea';
+import { PinSignature } from '../components/PinSignature';
 
 const RATINGS = ['Below standard', 'Standard', 'Above average', 'Outstanding'];
 
@@ -51,8 +52,8 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
   const [position, setPosition] = useState(flight.sectorDetails?.position || '');
   const [aircraft, setAircraft] = useState(flight.sectorDetails?.aircraft || '');
   const [destination, setDestination] = useState(flight.sectorDetails?.destination || '');
+  // Only used by a flight whose training captain's account no longer exists.
   const [assessorSig, setAssessorSig] = useState(flight.assessorSignature || '');
-  const [candidateSig, setCandidateSig] = useState(flight.candidateSignature || '');
   const [nextSortie, setNextSortie] = useState(flight.nextSortieNotes || '');
   const [otherTasks, setOtherTasks] = useState(flight.otherCompletedTasks || '');
   const [error, setError] = useState(null);
@@ -182,10 +183,10 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
     saveSectorDetails({ approaches: next });
   }
 
-  async function saveSignature(field, value) {
+  async function saveSignature(patch) {
     setError(null);
     try {
-      const updated = await api.patch(`/api/flights/${flight.id}`, { [field]: value });
+      const updated = await api.patch(`/api/flights/${flight.id}`, patch);
       onChange(updated);
     } catch (err) { setError(err.message); }
   }
@@ -416,24 +417,28 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
                 Applicant in each and every procedure carried out.
               </div>
               <div className="grid2">
-                <div className="field">
-                  <label>Assessor signature</label>
-                  <input
-                    disabled={!canEdit}
-                    value={assessorSig}
-                    onChange={(e) => setAssessorSig(e.target.value)}
-                    onBlur={() => saveSignature('assessorSignature', assessorSig)}
+                {flight.trainingCaptainId ? (
+                  <PinSignature
+                    label="Assessor signature" personType="user" personId={flight.trainingCaptainId}
+                    signedName={flight.assessorSignature} signedAt={flight.assessorSignatureAt} disabled={!canEdit}
+                    onSigned={(name, at) => saveSignature({ assessorSignature: name, assessorSignatureAt: at })}
                   />
-                </div>
-                <div className="field">
-                  <label>Candidate signature</label>
-                  <input
-                    disabled={!canEdit}
-                    value={candidateSig}
-                    onChange={(e) => setCandidateSig(e.target.value)}
-                    onBlur={() => saveSignature('candidateSignature', candidateSig)}
-                  />
-                </div>
+                ) : (
+                  <div className="field">
+                    <label>Assessor signature</label>
+                    <input
+                      disabled={!canEdit}
+                      value={assessorSig}
+                      onChange={(e) => setAssessorSig(e.target.value)}
+                      onBlur={() => saveSignature({ assessorSignature: assessorSig })}
+                    />
+                  </div>
+                )}
+                <PinSignature
+                  label="Candidate signature" personType="trainee" personId={flight.traineeId}
+                  signedName={flight.candidateSignature} signedAt={flight.candidateSignatureAt} disabled={!canEdit}
+                  onSigned={(name, at) => saveSignature({ candidateSignature: name, candidateSignatureAt: at })}
+                />
               </div>
 
               {canEdit && <button className="primary" onClick={finalize}>{isCabinAttendant ? 'Completed' : 'Finalise flight'}</button>}

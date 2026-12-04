@@ -60,6 +60,22 @@ describe('signing PINs', () => {
   });
 });
 
+describe('LOFT flight signatures', () => {
+  it('keeps when each was signed, and lets a signature be cleared', async () => {
+    const hotc = await signedIn('HOTC', 'hotc@test.local');
+    const trainee = await createTrainee({});
+    const flight = await hotc.agent.post('/api/flights').send({ traineeId: trainee.id, date: '2026-03-01', hours: 2 });
+    expect(flight.status).toBe(201);
+    const url = `/api/flights/${flight.body.id}`;
+    const signed = await hotc.agent.patch(url).send({ candidateSignature: 'Test Trainee', candidateSignatureAt: '2026-03-01T04:00:00.000Z' });
+    expect(signed.status).toBe(200);
+    expect(new Date(signed.body.candidateSignatureAt).toISOString()).toBe('2026-03-01T04:00:00.000Z');
+    const cleared = await hotc.agent.patch(url).send({ candidateSignature: null, candidateSignatureAt: null });
+    expect(cleared.body.candidateSignature).toBeNull();
+    expect(cleared.body.candidateSignatureAt).toBeNull();
+  });
+});
+
 describe('completed checks', () => {
   it('refuses a future completion date, then locks the completed check to admins', async () => {
     const hotc = await signedIn('HOTC', 'hotc@test.local');

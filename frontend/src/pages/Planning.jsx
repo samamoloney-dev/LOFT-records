@@ -432,8 +432,16 @@ function isBreached(item) {
 // Whether the next occurrence of a check has actually been organised, not
 // just estimated - a planned date with no assigned examiner is a tentative
 // plan, not a booking.
-function organisedLabel(item) {
+function organisedLabel(item, form) {
   if (!item) return null;
+  if (form) {
+    const when = form.date ? ` for ${formatDate(form.date)}` : '';
+    const who = form.examiner ? ` with ${form.examiner}` : '';
+    const past = form.date && perthDay(form.date) < perthDay(new Date());
+    return past
+      ? { text: `Check form issued${when}${who} - not yet completed`, color: '#8a6100' }
+      : { text: `Booked${when}${who} - check form issued`, color: '#14632f' };
+  }
   if (item.plannedAssignedTo) return { text: `Booked with ${item.plannedAssignedTo.name}`, color: '#14632f' };
   if (item.plannedDate) return { text: 'Date planned - no examiner assigned yet', color: '#8a6100' };
   return { text: 'Not yet booked or rostered', color: 'var(--text-secondary)' };
@@ -451,6 +459,12 @@ function organisedLabel(item) {
 function exceedsLimit(item, nextDeadline) {
   // Compared as calendar days: planning for the deadline day itself is in time.
   return !!(item?.plannedDate && nextDeadline && perthDay(item.plannedDate) > perthDay(nextDeadline));
+}
+
+// What the deadline warnings test: the planned date, or else the date on a
+// check form already issued.
+function plannedFor(item, form) {
+  return item?.plannedDate || !form?.date ? item : { ...item, plannedDate: form.date };
 }
 
 // Maps this tab's field names to the crew_planned_checks check_key the
@@ -556,9 +570,10 @@ function IpcPcSpacingSection() {
   }
 
   const breaches = rows.filter((r) => isBreached(r.ipc) || isBreached(r.pc) || r.chainBreach || r.ipcHardBreach);
-  const plannedBreaches = rows.filter((r) => (
-    exceedsLimit(r.ipc, r.nextDeadline) || exceedsLimit(r.pc, r.nextDeadline) || exceedsLimit(r.ipc, r.ipcHardDeadline)
-  ));
+  const plannedBreaches = rows.filter((r) => {
+    const ipc = plannedFor(r.ipc, r.ipcForm);
+    return exceedsLimit(ipc, r.nextDeadline) || exceedsLimit(plannedFor(r.pc, r.pcForm), r.nextDeadline) || exceedsLimit(ipc, r.ipcHardDeadline);
+  });
 
   // Section headers group by fleet + rank (e.g. "Fokker 100 - Captain") -
   // rows already arrive sorted this way from the backend.
@@ -603,10 +618,11 @@ function IpcPcSpacingSection() {
         <div className="card" style={{ background: '#fdf2d0', color: '#8a6100', marginBottom: '0.75rem' }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>⚠ {plannedBreaches.length} pilot{plannedBreaches.length > 1 ? 's' : ''} planned beyond a CASR deadline</div>
           {plannedBreaches.map((r) => {
+            const ipc = plannedFor(r.ipc, r.ipcForm);
             const issues = [
-              exceedsLimit(r.ipc, r.nextDeadline) && `planned IPC would land after ${formatDate(r.nextDeadline)} (CASR 121.575)`,
-              exceedsLimit(r.pc, r.nextDeadline) && `planned PC would land after ${formatDate(r.nextDeadline)} (CASR 121.575)`,
-              exceedsLimit(r.ipc, r.ipcHardDeadline) && `planned IPC would land after ${formatDate(r.ipcHardDeadline)} (CASR 61.880)`,
+              exceedsLimit(ipc, r.nextDeadline) && `planned IPC would land after ${formatDate(r.nextDeadline)} (CASR 121.575)`,
+              exceedsLimit(plannedFor(r.pc, r.pcForm), r.nextDeadline) && `planned PC would land after ${formatDate(r.nextDeadline)} (CASR 121.575)`,
+              exceedsLimit(ipc, r.ipcHardDeadline) && `planned IPC would land after ${formatDate(r.ipcHardDeadline)} (CASR 61.880)`,
             ].filter(Boolean);
             return (
               <div key={r.crewMemberId} style={{ fontSize: 13 }}>
@@ -638,8 +654,13 @@ function IpcPcSpacingSection() {
                 const group = `${formatFleet(r.fleet)} - ${formatTraineeRole(r.role)}`;
                 const showGroupHeader = group !== lastGroup;
                 lastGroup = group;
-                const ipcOrganised = organisedLabel(r.ipc);
-                const pcOrganised = organisedLabel(r.pc);
+                const ipcOrganised = organisedLabel(r.ipc, r.ipcForm);
+                const pcOrganised = organisedLabel(r.pc, r.pcForm);
+                const ipcPlan = plannedFor(r.ipc, r.ipcForm);
+                const pcPlan = plannedFor(r.pc, r.pcForm);
+                // With the form already issued there is nothing to plan or roster.
+                const ipcIssuedOnly = !!r.ipcForm && !r.ipc?.plannedDate;
+                const pcIssuedOnly = !!r.pcForm && !r.pc?.plannedDate;
                 return (
                   <Fragment key={r.crewMemberId}>
                     {showGroupHeader && (
@@ -654,48 +675,60 @@ function IpcPcSpacingSection() {
                       <td style={{ padding: '6px 8px', verticalAlign: 'top', minWidth: 150 }}>
                         <DueBadge label="IPC" info={r.ipc} />
                         {ipcOrganised && <div style={{ fontSize: 10.5, color: ipcOrganised.color, marginTop: 4 }}>{ipcOrganised.text}</div>}
-                        {r.ipcHardDeadline && !exceedsLimit(r.ipc, r.ipcHardDeadline) && (
+                        {r.ipcHardDeadline && !exceedsLimit(ipcPlan, r.ipcHardDeadline) && (
                           <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 4 }}>IPC valid to {formatDate(r.ipcHardDeadline)} (CASR 61.880)</div>
                         )}
-                        <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 6 }}>Plan next for</div>
-                        <DateInput
-                          defaultValue={r.ipc?.plannedDate ? r.ipc.plannedDate.slice(0, 10) : ''}
-                          disabled={savingPlanKey === `${r.crewMemberId}-ipc`}
-                          onBlur={(e) => {
-                            const current = r.ipc?.plannedDate ? r.ipc.plannedDate.slice(0, 10) : '';
-                            if (e.target.value !== current) savePlannedDate(r, 'ipc', e.target.value);
-                          }}
-                          style={{ width: '100%', fontSize: 11, marginTop: 6 }}
-                        />
-                        {exceedsLimit(r.ipc, r.nextDeadline) && (
+                        {!ipcIssuedOnly && (
+                          <>
+                            <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 6 }}>Plan next for</div>
+                            <DateInput
+                              defaultValue={r.ipc?.plannedDate ? r.ipc.plannedDate.slice(0, 10) : ''}
+                              disabled={savingPlanKey === `${r.crewMemberId}-ipc`}
+                              onBlur={(e) => {
+                                const current = r.ipc?.plannedDate ? r.ipc.plannedDate.slice(0, 10) : '';
+                                if (e.target.value !== current) savePlannedDate(r, 'ipc', e.target.value);
+                              }}
+                              style={{ width: '100%', fontSize: 11, marginTop: 6 }}
+                            />
+                          </>
+                        )}
+                        {exceedsLimit(ipcPlan, r.nextDeadline) && (
                           <div style={{ fontSize: 10.5, color: '#7a1414', fontWeight: 700, marginTop: 4 }}>⚠ Exceeds projected limit (CASR 121.575)</div>
                         )}
-                        {exceedsLimit(r.ipc, r.ipcHardDeadline) && (
+                        {exceedsLimit(ipcPlan, r.ipcHardDeadline) && (
                           <div style={{ fontSize: 10.5, color: '#7a1414', fontWeight: 700, marginTop: 4 }}>⚠ Exceeds IPC hard limit (CASR 61.880) - valid to {formatDate(r.ipcHardDeadline)}</div>
                         )}
-                        <div>
-                          <RosteredButton item={r.ipc} onToggle={() => toggleRostered(r, 'ipc')} saving={savingPlanKey === `${r.crewMemberId}-ipc-rostered`} />
-                        </div>
+                        {!ipcIssuedOnly && (
+                          <div>
+                            <RosteredButton item={r.ipc} onToggle={() => toggleRostered(r, 'ipc')} saving={savingPlanKey === `${r.crewMemberId}-ipc-rostered`} />
+                          </div>
+                        )}
                       </td>
                       <td style={{ padding: '6px 8px', verticalAlign: 'top', minWidth: 150 }}>
                         <DueBadge label="PC" info={r.pc} />
                         {pcOrganised && <div style={{ fontSize: 10.5, color: pcOrganised.color, marginTop: 4 }}>{pcOrganised.text}</div>}
-                        <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 6 }}>Plan next for</div>
-                        <DateInput
-                          defaultValue={r.pc?.plannedDate ? r.pc.plannedDate.slice(0, 10) : ''}
-                          disabled={savingPlanKey === `${r.crewMemberId}-pc`}
-                          onBlur={(e) => {
-                            const current = r.pc?.plannedDate ? r.pc.plannedDate.slice(0, 10) : '';
-                            if (e.target.value !== current) savePlannedDate(r, 'pc', e.target.value);
-                          }}
-                          style={{ width: '100%', fontSize: 11, marginTop: 6 }}
-                        />
-                        {exceedsLimit(r.pc, r.nextDeadline) && (
+                        {!pcIssuedOnly && (
+                          <>
+                            <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 6 }}>Plan next for</div>
+                            <DateInput
+                              defaultValue={r.pc?.plannedDate ? r.pc.plannedDate.slice(0, 10) : ''}
+                              disabled={savingPlanKey === `${r.crewMemberId}-pc`}
+                              onBlur={(e) => {
+                                const current = r.pc?.plannedDate ? r.pc.plannedDate.slice(0, 10) : '';
+                                if (e.target.value !== current) savePlannedDate(r, 'pc', e.target.value);
+                              }}
+                              style={{ width: '100%', fontSize: 11, marginTop: 6 }}
+                            />
+                          </>
+                        )}
+                        {exceedsLimit(pcPlan, r.nextDeadline) && (
                           <div style={{ fontSize: 10.5, color: '#7a1414', fontWeight: 700, marginTop: 4 }}>⚠ Exceeds projected limit (CASR 121.575)</div>
                         )}
-                        <div>
-                          <RosteredButton item={r.pc} onToggle={() => toggleRostered(r, 'pc')} saving={savingPlanKey === `${r.crewMemberId}-pc-rostered`} />
-                        </div>
+                        {!pcIssuedOnly && (
+                          <div>
+                            <RosteredButton item={r.pc} onToggle={() => toggleRostered(r, 'pc')} saving={savingPlanKey === `${r.crewMemberId}-pc-rostered`} />
+                          </div>
+                        )}
                       </td>
                       <td style={{ padding: '6px 8px', verticalAlign: 'top', maxWidth: 170 }}>
                         {r.spacingDays === null ? (

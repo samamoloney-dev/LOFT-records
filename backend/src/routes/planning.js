@@ -157,8 +157,25 @@ function endOfMonthAfter(date, monthsAhead) {
   return new Date(d.getFullYear(), d.getMonth() + monthsAhead + 1, 0);
 }
 
+// Sim forms already created and not yet completed. "Create check form" removes
+// the planned date, so without these a booked pilot would look unbooked.
+async function openSimForms() {
+  const { rows } = await pool.query(
+    `SELECT crew_member_id, details->>'variant' AS variant, NULLIF(details->>'date', '') AS date, assigned_to_name AS examiner
+     FROM checks
+     WHERE check_type = 'RECURRENT_SIMULATOR' AND completed_at IS NULL AND archived = false AND crew_member_id IS NOT NULL
+     ORDER BY details->>'date' ASC NULLS LAST, created_at ASC`,
+  );
+  const forms = new Map();
+  for (const r of rows) {
+    const key = `${r.crew_member_id}|${r.variant}`;
+    if (!forms.has(key)) forms.set(key, { date: r.date, examiner: r.examiner });
+  }
+  return forms;
+}
+
 router.get('/ipc-pc-spacing', async (req, res) => {
-  const pilots = await listCrewWithCurrency({ type: 'PILOT' });
+  const [pilots, forms] = await Promise.all([listCrewWithCurrency({ type: 'PILOT' }), openSimForms()]);
 
   const rows = pilots.map((m) => {
     const { lastIpc, lastPc } = m.ipcPcRaw || {};
@@ -209,6 +226,8 @@ router.get('/ipc-pc-spacing', async (req, res) => {
       ipcHardBreach,
       ipc: m.currency.ipc,
       pc: m.currency.proficiencyCheck,
+      ipcForm: forms.get(`${m.id}|IPC_PC`) || null,
+      pcForm: forms.get(`${m.id}|PC`) || null,
       note: m.pcIpcOverrideComment || null,
     };
   });

@@ -1639,7 +1639,7 @@ router.get('/:id/competencies', async (req, res) => {
     // reason must come back with the row: the screen sends the whole row again
     // on every save, so a field left out here is saved back as blank.
     `SELECT * FROM (
-       SELECT ct.sort_order, ct.created_at, ct.id AS competency_type_id, NULL::uuid AS id, ct.name, cc.completed_date, cc.due_date, cc.planned_date, COALESCE(cc.na, false) AS na, COALESCE(cc.course_sent, false) AS course_sent, cc.reason
+       SELECT ct.sort_order, ct.created_at, ct.id AS competency_type_id, NULL::uuid AS id, ct.name, cc.completed_date, cc.due_date, cc.planned_date, COALESCE(cc.na, false) AS na, COALESCE(cc.course_sent, false) AS course_sent, cc.reason, cc.calculated_due_date, cc.due_override_reason
        FROM competency_types ct
        LEFT JOIN crew_competencies cc ON cc.competency_type_id = ct.id AND cc.crew_member_id = $1
        WHERE ct.archived = false AND (ct.applies_to IS NULL OR ct.applies_to = $2)
@@ -1648,7 +1648,7 @@ router.get('/:id/competencies', async (req, res) => {
            SELECT 1 FROM crew_members cm JOIN users u ON u.id = cm.user_id WHERE cm.id = $1 AND u.role = ANY(ct.staff_roles)
          ))
        UNION ALL
-       SELECT 9999 AS sort_order, cc.created_at, NULL::uuid AS competency_type_id, cc.id, cc.name, cc.completed_date, cc.due_date, cc.planned_date, COALESCE(cc.na, false) AS na, false AS course_sent, cc.reason
+       SELECT 9999 AS sort_order, cc.created_at, NULL::uuid AS competency_type_id, cc.id, cc.name, cc.completed_date, cc.due_date, cc.planned_date, COALESCE(cc.na, false) AS na, false AS course_sent, cc.reason, cc.calculated_due_date, cc.due_override_reason
        FROM crew_competencies cc
        WHERE cc.crew_member_id = $1 AND cc.competency_type_id IS NULL AND cc.archived = false
      ) combined
@@ -1752,7 +1752,10 @@ router.put('/:id/competencies/:competencyTypeId', async (req, res) => {
     `INSERT INTO crew_competencies (crew_member_id, competency_type_id, completed_date, due_date, planned_date, na, course_sent, reason)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (crew_member_id, competency_type_id)
-     DO UPDATE SET completed_date = $3, due_date = $4, planned_date = $5, na = $6, course_sent = $7, reason = $8
+     DO UPDATE SET completed_date = $3, due_date = $4, planned_date = $5, na = $6, course_sent = $7, reason = $8,
+       -- An expiry date edited by hand is no longer the confirmed calculation.
+       calculated_due_date = CASE WHEN crew_competencies.due_date IS DISTINCT FROM $4::date THEN NULL ELSE crew_competencies.calculated_due_date END,
+       due_override_reason = CASE WHEN crew_competencies.due_date IS DISTINCT FROM $4::date THEN NULL ELSE crew_competencies.due_override_reason END
      RETURNING *`,
     [member.id, req.params.competencyTypeId, completedDate || null, dueDate || null, plannedToSave, na || false, courseSent || false, reason || null],
   );

@@ -25,6 +25,7 @@ import { compressImage } from '../lib/imageCompress';
 import { printCrewFile } from '../lib/printCrewFile';
 import { viewPdf } from '../lib/pdf';
 import { DateInput } from '../components/DateInput';
+import { HumanFactorsConfirm, isHumanFactors } from '../components/HumanFactorsConfirm';
 
 const FLEETS = ['DASH_8', 'FOKKER_100', 'METRO_23', 'CA_DASH_8', 'CA_FOKKER_100'];
 // Narrower than ADMIN_ROLES (excludes Alternate) - only these three can
@@ -909,6 +910,11 @@ function CompetencyRow({ c, onUpdate, onDelete, unlocked, setUnlocked, archived 
             <label>Planned date</label>
             <DateInput disabled={datesLocked} defaultValue={c.plannedDate || ''} onBlur={(e) => onUpdate(c, { plannedDate: e.target.value || null })} />
           </div>
+          {c.calculatedDueDate && (
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
+              Due date changed from the calculated {formatDate(c.calculatedDueDate)}: {c.dueOverrideReason}
+            </div>
+          )}
           {/* Not gated by datesLocked like the fields above - the backend
               doesn't lock this behind the once-saved HOTC/HOFO-only rule
               either (see crew.js competencyDatesSchema's changingDates
@@ -969,14 +975,16 @@ function CompetencyRow({ c, onUpdate, onDelete, unlocked, setUnlocked, archived 
 // crew member. Medical is pulled out and shown in the top block instead
 // (see ExpiryTab) - state/fetching for both live in CrewDetail, shared with
 // the Medical tab, so both agree on one source of truth.
-function CompetencyList({ competencies, onUpdate, onDelete, unlocked, setUnlocked, archived }) {
+function CompetencyList({ competencies, onUpdate, onDelete, unlocked, setUnlocked, archived, revision }) {
   return (
     <div>
       {competencies.length === 0 && (
         <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>No competencies set up yet - add some on the Syllabus tab.</div>
       )}
       {competencies.map((c) => (
-        <CompetencyRow key={c.competencyTypeId || c.id} c={c} onUpdate={onUpdate} onDelete={onDelete} unlocked={unlocked} setUnlocked={setUnlocked} archived={archived} />
+        // The date boxes only read their value when first shown, so a new
+        // revision redraws them after dates change elsewhere (or are refused).
+        <CompetencyRow key={`${c.competencyTypeId || c.id}-${revision}`} c={c} onUpdate={onUpdate} onDelete={onDelete} unlocked={unlocked} setUnlocked={setUnlocked} archived={archived} />
       ))}
     </div>
   );
@@ -1110,7 +1118,7 @@ function AddAdHocCompetency({ onAdd }) {
 // member) plus any one-off ad-hoc ones assigned to just them. Split out
 // from Expiration into its own tab so a long list of competencies doesn't
 // crowd out the core recurrent checks there.
-function CompetenciesTab({ competencies, onUpdate, onAdd, onDelete, unlocked, setUnlocked, competencyError, archived, isAdmin }) {
+function CompetenciesTab({ competencies, onUpdate, onAdd, onDelete, unlocked, setUnlocked, competencyError, archived, isAdmin, revision }) {
   return (
     <div>
       <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: '1rem' }}>
@@ -1118,7 +1126,7 @@ function CompetenciesTab({ competencies, onUpdate, onAdd, onDelete, unlocked, se
       </div>
       {isAdmin && !archived && <AddAdHocCompetency onAdd={onAdd} />}
       {competencyError && <div className="error-text">{competencyError}</div>}
-      <CompetencyList competencies={competencies} onUpdate={onUpdate} onDelete={onDelete} unlocked={unlocked} setUnlocked={setUnlocked} archived={archived} />
+      <CompetencyList competencies={competencies} onUpdate={onUpdate} onDelete={onDelete} unlocked={unlocked} setUnlocked={setUnlocked} archived={archived} revision={revision} />
     </div>
   );
 }
@@ -1148,6 +1156,9 @@ export function CrewDetail() {
   // avoid accidental edits - this remembers which rows were explicitly
   // unlocked via the "Edit dates" checkbox, reset on every reload.
   const [unlocked, setUnlocked] = useState({});
+  // A Human Factors completion waiting to be confirmed: { row, patch, plan }.
+  const [humanFactors, setHumanFactors] = useState(null);
+  const [revision, setRevision] = useState(0);
 
   function load() {
     api.get(`/api/crew/${id}`).then(setMember).catch((e) => setError(e.message));
@@ -1164,11 +1175,18 @@ export function CrewDetail() {
   // whole competency row (CompetencyRow, which could be catalog or a
   // one-off ad-hoc row - see CompetenciesTab) - dispatches to whichever
   // endpoint actually owns that row rather than the caller needing to know.
-  async function updateCompetency(rowOrCompetencyTypeId, patch) {
+  async function updateCompetency(rowOrCompetencyTypeId, patch, { confirmed = false } = {}) {
     setCompetencyError(null);
     const isRow = typeof rowOrCompetencyTypeId === 'object';
     const row = isRow ? rowOrCompetencyTypeId : (competencies.find((c) => c.competencyTypeId === rowOrCompetencyTypeId) || {});
     try {
+      // A Human Factors completion moves all three expiry dates, so they are
+      // shown for confirmation before anything is saved.
+      if (!confirmed && isHumanFactors(row) && patch.completedDate && patch.completedDate !== String(row.completedDate || '').slice(0, 10)) {
+        const plan = await api.get(`/api/crew/${id}/human-factors?competencyTypeId=${row.competencyTypeId}&completedDate=${patch.completedDate}`);
+        setHumanFactors({ row, patch, plan });
+        return;
+      }
       if (!isRow || row.competencyTypeId) {
         const competencyTypeId = isRow ? row.competencyTypeId : rowOrCompetencyTypeId;
         await api.put(`/api/crew/${id}/competencies/${competencyTypeId}`, {
@@ -1191,7 +1209,18 @@ export function CrewDetail() {
         });
       }
       loadCompetencies();
-    } catch (err) { setCompetencyError(err.message); }
+      setRevision((n) => n + 1);
+    } catch (err) {
+      setCompetencyError(err.message);
+      setRevision((n) => n + 1);
+    }
+  }
+
+  // Closes the confirmation and redraws the date boxes from what is saved.
+  function closeHumanFactors() {
+    setHumanFactors(null);
+    loadCompetencies();
+    setRevision((n) => n + 1);
   }
 
   async function addAdHocCompetency(data) {
@@ -1314,7 +1343,14 @@ export function CrewDetail() {
       {topTab === 'competencies' && (
         <CompetenciesTab
           competencies={otherCompetencies} onUpdate={updateCompetency} onAdd={addAdHocCompetency} onDelete={deleteAdHocCompetency}
-          unlocked={unlocked} setUnlocked={setUnlocked} competencyError={competencyError} archived={member.archived} isAdmin={isAdmin}
+          unlocked={unlocked} setUnlocked={setUnlocked} competencyError={competencyError} archived={member.archived} isAdmin={isAdmin} revision={revision}
+        />
+      )}
+      {humanFactors && (
+        <HumanFactorsConfirm
+          crewMemberId={id} row={humanFactors.row} plan={humanFactors.plan}
+          onSaved={closeHumanFactors} onCancel={closeHumanFactors}
+          onDateOnly={() => { const { row, patch } = humanFactors; setHumanFactors(null); updateCompetency(row, patch, { confirmed: true }); }}
         />
       )}
       {topTab === 'licencePhoto' && isPilot && <LicencePhotoTab member={member} onSaved={setMember} />}

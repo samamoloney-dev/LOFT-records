@@ -336,7 +336,9 @@ export function CurrencyOverview() {
     if (new Date(r.plannedDate) < today) return false;
     return r.rostered !== undefined ? !!r.rostered : true;
   };
-  const needsBooking = (r) => !!r.dueDate && r.status !== 'in_training' && daysToExpiry(r.dueDate) <= FLAG_DAYS && !isInHand(r);
+  // An overdue item with no date counts too, except for someone still in LOFT.
+  const needsBooking = (r) => !isInHand(r) && r.status !== 'in_training'
+    && (r.dueDate ? daysToExpiry(r.dueDate) <= FLAG_DAYS : r.status === 'overdue' && !r.inLoft);
   const filteredRows = rows
     .filter((r) => statusFilter === 'all' || r.status === statusFilter)
     .filter((r) => fleetFilter === 'all' || (fleetFilter === 'CABIN_ATTENDANTS' ? r.fleets.some((f) => CABIN_FLEETS.includes(f)) : r.fleets.includes(fleetFilter)))

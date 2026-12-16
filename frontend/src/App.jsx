@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Routes, Route, NavLink, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { Routes, Route, NavLink, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { api } from './api/client';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -25,6 +25,8 @@ import { formatUserRole } from './lib/format';
 import { CONTINUOUS_IMPROVEMENT_ROLES, UPGRADE_CHECKER_ROLES, canAccessCertificates, canAccessChecksTab } from './lib/roles';
 import { FsUpgrades } from './pages/FsUpgrades';
 import { useAssignedChecks, refreshAssignedChecks } from './lib/assignedChecks';
+import { AppTabs } from './components/AppTabs';
+import { InstallHint } from './components/InstallHint';
 
 const ADMIN_ROLES = ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN', 'ALTERNATE'];
 // Every staff role - meeting minutes is for the whole operation, trainees
@@ -72,7 +74,6 @@ function ChecksAlertBadge({ count }) {
 
 function Shell({ children }) {
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
   // The Checks item's red circle = completed checks waiting for an admin to
   // review (admins only) plus check forms issued to this person to conduct.
@@ -80,11 +81,8 @@ function Shell({ children }) {
   const checksAlertCount = useChecksAlertCount(user.role) + assignedChecks.total;
   useEffect(() => { refreshAssignedChecks(); }, [location.pathname]);
 
-  // One list drives both the desktop sidebar links and the mobile <select>
-  // below, so the two can never drift apart. Cabin attendants are most
-  // likely to be on an iPhone in Safari, where a vertical list of a dozen
-  // links eats the whole screen - a native dropdown is a single, familiar,
-  // thumb-friendly control instead.
+  // One list drives both the desktop sidebar links and the phone's bottom tab
+  // bar (AppTabs), so the two can never drift apart.
   const navItems = [
     ADMIN_ROLES.includes(user.role) && { to: '/', end: true, label: 'Home' },
     // Simulator Only instructors check already-qualified crew in the sim
@@ -109,11 +107,6 @@ function Shell({ children }) {
     user.role !== 'TRAINEE' && { to: '/meeting-minutes', label: 'Meeting Minutes' },
   ].filter(Boolean);
 
-  // "end" items (Home) only match the exact root path; every other item
-  // matches any subpath (e.g. /trainees/123 still highlights "LOFT Trainees")
-  // so the mobile dropdown reflects wherever the user actually is.
-  const activeItem = navItems.find((item) => (item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)));
-
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -121,10 +114,6 @@ function Shell({ children }) {
           <span className="brand">Flight Standards System</span>
           <span className="user-label">{user.name} · {user.roleTitle || formatUserRole(user.role)}</span>
         </div>
-
-        <select className="mobile-nav-select" value={activeItem?.to || ''} onChange={(e) => navigate(e.target.value)} aria-label="Navigate">
-          {navItems.map((item) => <option key={item.to} value={item.to}>{item.label}</option>)}
-        </select>
 
         <nav className="top-nav">
           {navItems.map((item) => (
@@ -140,11 +129,16 @@ function Shell({ children }) {
         <button onClick={logout}>Sign out</button>
       </div>
       <main className="main-content">
+        <InstallHint />
         {user.role !== 'TRAINEE' && <OverdueCheckAlert />}
         {user.role !== 'TRAINEE' && <MeetingMinutesAlert />}
         {user.role !== 'TRAINEE' && <ContentApprovalAlert />}
         {children}
       </main>
+      <AppTabs
+        items={navItems} checksCount={checksAlertCount} onSignOut={logout}
+        userLabel={`${user.name} · ${user.roleTitle || formatUserRole(user.role)}`}
+      />
     </div>
   );
 }

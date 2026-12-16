@@ -282,13 +282,13 @@ function CrewRoster({ type }) {
 
       {sortedMembers.length === 0 && <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>No crew members yet.</div>}
       {sortedMembers.map((m) => (
-        <div key={m.id} className="card row" onClick={() => navigate(`/crew/${m.id}`)}>
+        <div key={m.id} className="card row crew-row" onClick={() => navigate(`/crew/${m.id}`)}>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 500 }}>{m.name}</div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{m.fleets.map(formatFleet).join(', ')} · {formatTraineeRole(m.role)}</div>
           </div>
           {m.urgentItems.length > 0 && (
-            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <div className="crew-row-items" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               {m.urgentItems.map((item, i) => (
                 <div key={i} onClick={(e) => { e.stopPropagation(); navigate(crewLinkForItem(m.id, item.label)); }}>
                   <DueBadge label={item.label} info={item} />

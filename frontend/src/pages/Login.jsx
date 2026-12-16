@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { InstallHint } from '../components/InstallHint';
 
 export function Login() {
   const { user, login } = useAuth();
@@ -27,6 +28,7 @@ export function Login() {
 
   return (
     <div className="login-shell">
+      <InstallHint />
       <div className="card">
         <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 4 }}>Flight Standards System</div>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: '1rem' }}>Sign in to continue</div>

@@ -274,7 +274,7 @@ export function openPrintWindow(rawTitle, rawBodyHtml) {
   const title = escapeText(rawTitle);
   const bodyHtml = sanitizePrintHtml(rawBodyHtml);
   const win = window.open('', '_blank', 'width=900,height=1000');
-  if (!win) return;
+  if (!win) { window.alert('This could not open the print page. If you are using the Home Screen app, open the site in Safari to print.'); return; }
   // Skippers logo top-right on every printed page, per the operator's
   // request - a <thead>/<tfoot> row repeats natively on every physical
   // sheet when a table spans multiple printed pages, which is what
@@ -336,7 +336,7 @@ export function openCertificateWindow(rawTitle, rawBodyHtml) {
   const title = escapeText(rawTitle);
   const bodyHtml = sanitizePrintHtml(rawBodyHtml);
   const win = window.open('', '_blank', 'width=1100,height=800');
-  if (!win) return;
+  if (!win) { window.alert('This could not open the print page. If you are using the Home Screen app, open the site in Safari to print.'); return; }
   win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>${CERTIFICATE_STYLES}</style></head><body><div class="cert-border"><div class="cert-inner">${bodyHtml}</div></div></body></html>`);
   win.document.close();
   const doPrint = () => { try { win.focus(); win.print(); } catch { /* window may already be closed */ } };

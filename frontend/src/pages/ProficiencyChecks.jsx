@@ -181,6 +181,167 @@ function ItemRow({ item, result, disabled, onSetResult }) {
   );
 }
 
+// Metro IPC, part 2: the RNP part, flown in a second simulator or the aircraft
+// (the Metro simulator has no GPS) within 28 days of part 1, by an examiner who
+// may be a different person. Its result is the check's result, dated the RNP date.
+const RNP_DAYS = 28;
+const perthToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Perth' }).format(new Date());
+const addDaysIso = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const daysFromTo = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+
+function RnpTick({ heading, text, sub, value, disabled, onChange }) {
+  return (
+    <div className="row" style={{ cursor: 'default' }}>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontWeight: 500, fontSize: 13 }}>{heading}</div>
+        <div style={{ fontSize: 13 }}>{text}</div>
+        <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{sub}</div>
+      </div>
+      <div style={{ display: 'flex', gap: 4 }}>
+        {[['PASS', '✓'], ['FAIL', '✗']].map(([v, mark]) => (
+          <button
+            key={v} disabled={disabled}
+            className={`tick-btn ${value === v ? (v === 'FAIL' ? 'active-fail' : 'active-pass') : ''}`}
+            onClick={() => onChange(value === v ? '' : v)}
+          >{mark}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RnpSection({ check, isAdmin, userId, onPatch }) {
+  const d = check.details || {};
+  const rnp = d.rnp || {};
+  const completed = !!check.completedAt;
+  const canEdit = !completed && (isAdmin || (!!rnp.examinerId && rnp.examinerId === userId));
+  const [staff, setStaff] = useState([]);
+  const [pending, setPending] = useState(null);
+  useEffect(() => {
+    if (!isAdmin) return;
+    api.get('/api/users').then(setStaff).catch(() => {});
+  }, [isAdmin]);
+
+  const eligible = staff.filter((s) => s.role !== 'FLIGHT_OPS_ADMIN'
+    && (s.fleets || []).includes('METRO_23') && (s.checkAccess || []).includes('IPC')
+    && !(rnp.flownIn === 'AIRCRAFT' && s.role === 'SIMULATOR_ONLY'));
+
+  const lastDay = d.part1Date ? addDaysIso(d.part1Date, RNP_DAYS) : null;
+  const daysLeft = lastDay ? daysFromTo(perthToday(), lastDay) : null;
+  const lapsed = !completed && daysLeft !== null && daysLeft < 0;
+
+  const missing = [];
+  if (!rnp.examinerId) missing.push('RNP examiner');
+  if (!rnp.flownIn) missing.push('where it was flown');
+  if (!rnp.date) missing.push('date');
+  if (!rnp.groundComponent) missing.push('Ground Component');
+  if (!rnp.enrouteCruise) missing.push('Enroute Cruise');
+  if (rnp.examinerId && !rnp.examinerSig) missing.push('examiner signature');
+  if (!rnp.applicantSig) missing.push('applicant signature');
+
+  return (
+    <div className="card">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+        <div style={{ fontWeight: 500 }}>RNP part (second simulator or aircraft)</div>
+        {completed && <span className={`badge ${check.result === 'PASS' ? 'pass' : 'fail'}`}>Overall {check.result}</span>}
+      </div>
+      <div style={{ fontSize: 12, marginBottom: 8, color: lapsed ? 'var(--text-danger)' : 'var(--text-secondary)' }}>
+        Part 1 passed {d.part1Date ? formatDate(d.part1Date) : ''}.
+        {!completed && lastDay && (lapsed
+          ? ` The 28 days ended ${formatDate(lastDay)}: part 1 has lapsed and a new IPC is needed.`
+          : ` The RNP part must be completed by ${formatDate(lastDay)} (${daysLeft} day${daysLeft === 1 ? '' : 's'} left). The IPC counts from the date of this part.`)}
+      </div>
+
+      {isAdmin && !completed ? (
+        <div className="field">
+          <label>RNP examiner</label>
+          <select value={rnp.examinerId || ''} onChange={(e) => onPatch({ examinerId: e.target.value || null })}>
+            <option value="">— Not assigned —</option>
+            {eligible.map((s) => <option key={s.id} value={s.id}>{s.name} ({formatUserRole(s.role)})</option>)}
+          </select>
+        </div>
+      ) : (
+        <div style={{ fontSize: 13, marginBottom: 8 }}>RNP examiner: {rnp.examinerName || 'Not assigned yet'}{rnp.examinerArn ? ` · ARN ${rnp.examinerArn}` : ''}</div>
+      )}
+
+      <div className="field">
+        <label>Flown in</label>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {[['SIMULATOR', 'Other simulator'], ['AIRCRAFT', 'Aircraft']].map(([v, label]) => (
+            <button key={v} disabled={!canEdit} className={rnp.flownIn === v ? 'primary' : ''} onClick={() => onPatch({ flownIn: v })}>{label}</button>
+          ))}
+        </div>
+      </div>
+      <div className="grid2">
+        <div className="field"><label>Date of the RNP part</label><DateInput value={rnp.date || ''} disabled={!canEdit} onChange={(e) => onPatch({ date: e.target.value })} /></div>
+        {rnp.flownIn === 'AIRCRAFT' ? (
+          <div className="field"><label>Aircraft registration</label><input defaultValue={rnp.aircraftReg} disabled={!canEdit} onBlur={(e) => onPatch({ aircraftReg: e.target.value })} /></div>
+        ) : (
+          <div className="field"><label>FSTD number</label><input defaultValue={rnp.fstdNumber} disabled={!canEdit} onBlur={(e) => onPatch({ fstdNumber: e.target.value })} /></div>
+        )}
+      </div>
+      {rnp.flownIn !== 'AIRCRAFT' && (
+        <div className="field"><label>FSTD type</label><input defaultValue={rnp.fstdType} disabled={!canEdit} onBlur={(e) => onPatch({ fstdType: e.target.value })} /></div>
+      )}
+
+      <RnpTick
+        heading="Ground Component" text="GNSS and PBN Standards" sub="MOS 2(k)"
+        value={rnp.groundComponent} disabled={!canEdit} onChange={(v) => onPatch({ groundComponent: v })}
+      />
+      <RnpTick
+        heading="Enroute Cruise" text="Navigate aircraft enroute using ground and satellite navigation systems" sub="CIR.5 121.12.22"
+        value={rnp.enrouteCruise} disabled={!canEdit} onChange={(v) => onPatch({ enrouteCruise: v })}
+      />
+
+      <div className="grid2" style={{ marginTop: 10 }}>
+        {rnp.examinerId ? (
+          <PinSignature
+            label="RNP examiner signature" personType="user" personId={rnp.examinerId}
+            signedName={rnp.examinerSig} signedAt={rnp.examinerSigAt} disabled={!canEdit}
+            onSigned={(name, at) => onPatch({ examinerSig: name, examinerSigAt: at })}
+          />
+        ) : <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Assign the RNP examiner to sign.</div>}
+        {check.crewMemberId ? (
+          <PinSignature
+            label="Applicant signature (RNP part)" personType="crewMember" personId={check.crewMemberId}
+            signedName={rnp.applicantSig} signedAt={rnp.applicantSigAt} disabled={!canEdit}
+            onSigned={(name, at) => onPatch({ applicantSig: name, applicantSigAt: at })}
+          />
+        ) : (
+          <div className="field"><label>Applicant signature (RNP part)</label><input defaultValue={rnp.applicantSig} disabled={!canEdit} onBlur={(e) => onPatch({ applicantSig: e.target.value })} /></div>
+        )}
+      </div>
+      <div className="field"><label>Comments</label><textarea defaultValue={rnp.comments} disabled={!canEdit} onBlur={(e) => onPatch({ comments: e.target.value })} style={{ minHeight: 60 }} /></div>
+
+      {!completed && (
+        <>
+          {missing.length > 0 && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>Still needed before the RNP part can be submitted: {missing.join(', ')}.</div>}
+          <div className="field">
+            <label>RNP part assessment</label>
+            <select disabled={!canEdit || missing.length > 0 || lapsed} value="" onChange={(e) => e.target.value && setPending(e.target.value)}>
+              <option value="">—</option>
+              <option value="PASS">PASS</option>
+              <option value="FAIL">FAIL</option>
+            </select>
+          </div>
+        </>
+      )}
+      {pending && (
+        <div className="card" style={{ background: 'var(--bg-warning)', color: 'var(--text-warning)' }}>
+          <div style={{ fontWeight: 600, marginBottom: 6 }}>Submit the RNP part as {pending}?</div>
+          <div style={{ fontSize: 13, marginBottom: 8 }}>
+            This completes the whole IPC as <b>{pending}</b> (part 1 passed, RNP part {pending === 'PASS' ? 'passed' : 'failed'}), dated {rnp.date ? formatDate(rnp.date) : 'the RNP date'}, and locks the form.
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button onClick={() => setPending(null)}>Go back</button>
+            <button className="primary" onClick={() => { const r = pending; setPending(null); onPatch({ result: r }); }}>Confirm and submit {pending}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // variant is fixed per tab ('PC' or 'IPC_PC') - the IPC and PC subtabs each
 // render this with their own variant rather than letting the user pick one.
 // crewMemberId/crewMemberName scope this to one Crew roster member's own
@@ -321,8 +482,13 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
       // Only "reopening a saved check later" keeps the survey tucked behind
       // the toggle - completing it just now is exactly when the assessor
       // should fill it in, so surface it straight away in this session.
-      if (result) setShowSurvey(true);
+      if (result && updated.completedAt) setShowSurvey(true);
     } catch (err) { setError(err.message); }
+  }
+
+  // The RNP section of a two-part Metro IPC: written under details.rnp.
+  function patchRnp(check, patch) {
+    return patchDetails(check, { rnp: { ...(check.details?.rnp || {}), ...patch } });
   }
 
   function toggleSeat(check, currentSeats, seat) {
@@ -393,6 +559,11 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
       ...flightSections.flatMap((s) => s.allItems),
     ];
     const allItemsAnswered = allRequiredItems.length > 0 && allRequiredItems.every((item) => results[item.id] !== undefined);
+    // A Metro IPC is in two parts. Passing part 1 (the form below) holds the check
+    // open for the RNP part and closes part 1 to changes.
+    const isMetroIpc = isIpc && d.actype === 'Metro';
+    const part1Passed = isMetroIpc && d.part1Result === 'PASS';
+    const part1Locked = !!selected.completedAt || part1Passed;
 
     return (
       <div>
@@ -429,7 +600,7 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
         <div className="card">
           <div style={{ fontWeight: 500, marginBottom: 6 }}>Recurrent Training (121.50 (1B))</div>
           {recurrentItems.map((item) => (
-            <ItemRow key={item.id} item={item} result={results[item.id]} disabled={!!selected.completedAt} onSetResult={setItemResult} />
+            <ItemRow key={item.id} item={item} result={results[item.id]} disabled={part1Locked} onSetResult={setItemResult} />
           ))}
         </div>
 
@@ -437,7 +608,7 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
           <div className="card">
             <div style={{ fontWeight: 500, marginBottom: 6 }}>Knowledge requirements (Ground Component)</div>
             {knowledgeItems.map((item) => (
-              <ItemRow key={item.id} item={item} result={results[item.id]} disabled={!!selected.completedAt} onSetResult={setItemResult} />
+              <ItemRow key={item.id} item={item} result={results[item.id]} disabled={part1Locked} onSetResult={setItemResult} />
             ))}
           </div>
         )}
@@ -446,7 +617,7 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
           <div key={s.section} className="card">
             <div style={{ fontWeight: 500, marginBottom: 6 }}>{s.section} (Flight Component)</div>
             {s.allItems.map((item) => (
-              <ItemRow key={item.id} item={item} result={results[item.id]} disabled={!!selected.completedAt} onSetResult={setItemResult} />
+              <ItemRow key={item.id} item={item} result={results[item.id]} disabled={part1Locked} onSetResult={setItemResult} />
             ))}
           </div>
         ))}
@@ -458,7 +629,7 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
             {SEAT_OPTIONS.map((seat) => (
               <button
                 key={seat}
-                disabled={!!selected.completedAt}
+                disabled={part1Locked}
                 className={seatCheck.includes(seat) ? 'primary' : ''}
                 onClick={() => toggleSeat(selected, seatCheck, seat)}
               >{seat}</button>
@@ -470,20 +641,20 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
           {/* Not applicable to a plain Proficiency Check, per the operator's
               explicit request - IPC only. */}
           {isIpc && (
-            <div className="field"><label>Test number</label><input defaultValue={d.testNumber} disabled={!!selected.completedAt} onBlur={(e) => patchDetails(selected, { testNumber: e.target.value })} /></div>
+            <div className="field"><label>Test number</label><input defaultValue={d.testNumber} disabled={part1Locked} onBlur={(e) => patchDetails(selected, { testNumber: e.target.value })} /></div>
           )}
           <div className="grid2">
-            <div className="field"><label>Applicant ARN</label><input defaultValue={d.applicantArn} disabled={!!selected.completedAt} onBlur={(e) => patchDetails(selected, { applicantArn: e.target.value })} /></div>
-            <div className="field"><label>Applicant name</label><input defaultValue={d.applicantName} disabled={!!selected.completedAt} onBlur={(e) => patchDetails(selected, { applicantName: e.target.value })} /></div>
+            <div className="field"><label>Applicant ARN</label><input defaultValue={d.applicantArn} disabled={part1Locked} onBlur={(e) => patchDetails(selected, { applicantArn: e.target.value })} /></div>
+            <div className="field"><label>Applicant name</label><input defaultValue={d.applicantName} disabled={part1Locked} onBlur={(e) => patchDetails(selected, { applicantName: e.target.value })} /></div>
           </div>
           {selected.crewMemberId ? (
             <PinSignature
               label="Applicant signature" personType="crewMember" personId={selected.crewMemberId}
-              signedName={d.applicantSig} signedAt={d.applicantSigAt} disabled={!!selected.completedAt}
+              signedName={d.applicantSig} signedAt={d.applicantSigAt} disabled={part1Locked}
               onSigned={(name, at) => patchDetails(selected, { applicantSig: name, applicantSigAt: at })}
             />
           ) : (
-            <div className="field"><label>Applicant signature</label><input defaultValue={d.applicantSig} disabled={!!selected.completedAt} onBlur={(e) => patchDetails(selected, { applicantSig: e.target.value })} /></div>
+            <div className="field"><label>Applicant signature</label><input defaultValue={d.applicantSig} disabled={part1Locked} onBlur={(e) => patchDetails(selected, { applicantSig: e.target.value })} /></div>
           )}
         </div>
 
@@ -495,31 +666,31 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
             )}
           </div>
           <div className="grid2">
-            <div className="field"><label>FSTD number</label><input key={`fstdNumber-${fstdVersion}`} defaultValue={d.fstdNumber} disabled={!!selected.completedAt} onBlur={(e) => patchDetails(selected, { fstdNumber: e.target.value })} /></div>
-            <div className="field"><label>FSTD type</label><input key={`fstdType-${fstdVersion}`} defaultValue={d.fstdType} disabled={!!selected.completedAt} onBlur={(e) => patchDetails(selected, { fstdType: e.target.value })} /></div>
+            <div className="field"><label>FSTD number</label><input key={`fstdNumber-${fstdVersion}`} defaultValue={d.fstdNumber} disabled={part1Locked} onBlur={(e) => patchDetails(selected, { fstdNumber: e.target.value })} /></div>
+            <div className="field"><label>FSTD type</label><input key={`fstdType-${fstdVersion}`} defaultValue={d.fstdType} disabled={part1Locked} onBlur={(e) => patchDetails(selected, { fstdType: e.target.value })} /></div>
           </div>
           <div className="grid2">
-            <div className="field"><label>Ground time</label><input defaultValue={d.groundTime} disabled={!!selected.completedAt} onBlur={(e) => patchDetails(selected, { groundTime: e.target.value })} /></div>
-            <div className="field"><label>Simulator time</label><input defaultValue={d.simulatorTime} disabled={!!selected.completedAt} onBlur={(e) => patchDetails(selected, { simulatorTime: e.target.value })} /></div>
+            <div className="field"><label>Ground time</label><input defaultValue={d.groundTime} disabled={part1Locked} onBlur={(e) => patchDetails(selected, { groundTime: e.target.value })} /></div>
+            <div className="field"><label>Simulator time</label><input defaultValue={d.simulatorTime} disabled={part1Locked} onBlur={(e) => patchDetails(selected, { simulatorTime: e.target.value })} /></div>
           </div>
         </div>
 
         <div className="card">
           <div style={{ fontWeight: 500, marginBottom: 6 }}>Examiner</div>
           <div className="grid2">
-            <div className="field"><label>Examiner ARN</label><input defaultValue={d.examinerArn} disabled={!!selected.completedAt} onBlur={(e) => patchDetails(selected, { examinerArn: e.target.value })} /></div>
-            <div className="field"><label>Examiner name</label><input defaultValue={d.examinerName} disabled={!!selected.completedAt} onBlur={(e) => patchDetails(selected, { examinerName: e.target.value })} /></div>
+            <div className="field"><label>Examiner ARN</label><input defaultValue={d.examinerArn} disabled={part1Locked} onBlur={(e) => patchDetails(selected, { examinerArn: e.target.value })} /></div>
+            <div className="field"><label>Examiner name</label><input defaultValue={d.examinerName} disabled={part1Locked} onBlur={(e) => patchDetails(selected, { examinerName: e.target.value })} /></div>
           </div>
           {selected.assignedTo ? (
             <PinSignature
               label="Examiner signature" personType="user" personId={selected.assignedTo}
-              signedName={d.examinerSig} signedAt={d.examinerSigAt} disabled={!!selected.completedAt}
+              signedName={d.examinerSig} signedAt={d.examinerSigAt} disabled={part1Locked}
               onSigned={(name, at) => patchDetails(selected, { examinerSig: name, examinerSigAt: at })}
             />
           ) : (
-            <div className="field"><label>Examiner signature</label><input defaultValue={d.examinerSig} disabled={!!selected.completedAt} onBlur={(e) => patchDetails(selected, { examinerSig: e.target.value })} /></div>
+            <div className="field"><label>Examiner signature</label><input defaultValue={d.examinerSig} disabled={part1Locked} onBlur={(e) => patchDetails(selected, { examinerSig: e.target.value })} /></div>
           )}
-          <div className="field"><label>Examiner's comments</label><textarea defaultValue={d.examinerComments} disabled={!!selected.completedAt} onBlur={(e) => patchDetails(selected, { examinerComments: e.target.value })} style={{ minHeight: 70 }} /></div>
+          <div className="field"><label>Examiner's comments</label><textarea defaultValue={d.examinerComments} disabled={part1Locked} onBlur={(e) => patchDetails(selected, { examinerComments: e.target.value })} style={{ minHeight: 70 }} /></div>
         </div>
 
         {isIpc && (
@@ -540,9 +711,9 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
           </div>
         )}
 
-        {!selected.completedAt && (
+        {!part1Locked && (
           <div className="card" style={{ background: 'var(--bg-warning)', color: 'var(--text-warning)', fontSize: 12 }}>
-            DO NOT SELECT UNTIL ALL THE FORM HAS BEEN COMPLETED. SELECTING THIS WILL LOCK THE FORM.
+            DO NOT SELECT UNTIL ALL THE FORM HAS BEEN COMPLETED. SELECTING THIS WILL LOCK {isMetroIpc ? 'PART 1' : 'THE FORM'}.
           </div>
         )}
         {!selected.completedAt && !allItemsAnswered && (
@@ -552,14 +723,19 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
         )}
         <div className="card">
           <div className="field">
-            <label>Overall assessment</label>
-            <select disabled={!!selected.completedAt || !allItemsAnswered} value={selected.result || ''} onChange={(e) => (e.target.value ? setPendingResult(e.target.value) : setResult(selected, null))}>
+            <label>{isMetroIpc ? 'Part 1 assessment (simulator)' : 'Overall assessment'}</label>
+            {part1Passed && !selected.completedAt && <div className="badge pass" style={{ marginBottom: 6 }}>PASSED - part 1. The RNP part is below.</div>}
+            {isMetroIpc && !part1Locked && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>Pass keeps the IPC open for the RNP part (within 28 days). Fail fails the whole IPC.</div>}
+            <select disabled={part1Locked || !allItemsAnswered} value={selected.result || (part1Passed ? 'PASS' : '')} onChange={(e) => (e.target.value ? setPendingResult(e.target.value) : setResult(selected, null))}>
               <option value="">—</option>
               <option value="PASS">PASS</option>
               <option value="FAIL">FAIL</option>
             </select>
           </div>
         </div>
+        {part1Passed && (
+          <RnpSection check={selected} isAdmin={isAdmin} userId={user.id} onPatch={(patch) => patchRnp(selected, patch)} />
+        )}
         {pendingResult && (
           <div
             role="dialog" aria-modal="true" aria-labelledby="confirm-submit-title"
@@ -577,7 +753,11 @@ export function ProficiencyChecks({ variant, label, archived = false, crewMember
                 <li>Details, seat check, assessor and candidate</li>
               </ul>
               <div style={{ fontSize: 13, marginBottom: 14 }}>
-                Submitting as <b>{pendingResult}</b> will lock the form.
+                {isMetroIpc
+                  ? (pendingResult === 'PASS'
+                    ? <>Submitting part 1 as <b>PASS</b> locks part 1 and keeps the IPC open for the RNP part, due within 28 days.</>
+                    : <>Submitting part 1 as <b>FAIL</b> fails the whole IPC and locks the form.</>)
+                  : <>Submitting as <b>{pendingResult}</b> will lock the form.</>}
               </div>
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                 <button onClick={() => setPendingResult(null)}>Go back</button>

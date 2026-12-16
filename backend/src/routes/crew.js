@@ -141,6 +141,21 @@ function lastCompletedCheck(crewMemberId, checkType, variant) {
   return lastCompletedLoaders.get(cacheKey)(crewMemberId).then((completedAt) => completedAt || null);
 }
 
+// A two-part Metro IPC counts as done on the date of its RNP part (the IPC clock),
+// but as a proficiency check on the date of its first (simulator) part. This is
+// that first date for the pilot's latest completed IPC, with its completion time
+// so it can be matched to the IPC date used.
+const ipcPartLoader = batchLoader(async (ids) => {
+  const { rows } = await pool.query(
+    `SELECT DISTINCT ON (crew_member_id) crew_member_id, completed_at, details->>'part1Date' AS part1_date FROM checks
+     WHERE crew_member_id = ANY($1::uuid[]) AND check_type = 'RECURRENT_SIMULATOR' AND details->>'variant' = 'IPC_PC'
+       AND completed_at IS NOT NULL AND archived = false
+     ORDER BY crew_member_id, completed_at DESC`,
+    [ids],
+  );
+  return new Map(rows.map((r) => [r.crew_member_id, { completedAt: r.completed_at, part1Date: r.part1_date }]));
+});
+
 // Form details of the current completed Emergency Procedures check - which
 // parts were ticked (Theory/Dash8/Fokker 100/Metro) and the aircraft type -
 // so the CSV export can write only the parts actually done.
@@ -864,7 +879,7 @@ async function withCurrency(member) {
   const safetyEquipment = await safetyEquipmentCurrency(member, planned, loftTraineeIds);
 
   if (member.type === 'PILOT') {
-    const [epChk, ipcChk, pcChk, lineCheckCount, lastLineCheckChk, groundSchoolIncomplete, epIssued, ipcIssued, pcIssued, lineCheckIssued] = await Promise.all([
+    const [epChk, ipcChk, pcChk, lineCheckCount, lastLineCheckChk, groundSchoolIncomplete, epIssued, ipcIssued, pcIssued, lineCheckIssued, ipcPart] = await Promise.all([
       lastCompletedCheck(member.id, 'EMERGENCY_PROCEDURES'),
       lastCompletedCheck(member.id, 'RECURRENT_SIMULATOR', 'IPC_PC'),
       lastCompletedCheck(member.id, 'RECURRENT_SIMULATOR', 'PC'),
@@ -875,6 +890,7 @@ async function withCurrency(member) {
       hasInProgressCheck(member.id, 'RECURRENT_SIMULATOR', 'IPC_PC'),
       hasInProgressCheck(member.id, 'RECURRENT_SIMULATOR', 'PC'),
       hasInProgressCheck(member.id, 'PILOT_LINE_CHECK'),
+      ipcPartLoader(member.id),
     ]);
     const ep = latestOf(epChk, member.seedEpDate);
     const ipc = latestOf(ipcChk, member.seedIpcDate);
@@ -913,8 +929,12 @@ async function withCurrency(member) {
     // date alone, not the IPC) takes over as before.
     const pcNeverCompleted = !pcChk && !member.seedPcDate;
     const pcDueDateIsFirstEstimate = pcNeverCompleted && !!ipc;
-    const pcDueDate = pcDueDateIsFirstEstimate ? addMonths(new Date(ipc), 6) : nextDueRolling(lastPcOnly);
-    ipcPcRaw = { lastIpc: ipc, lastPc: lastPcOnly };
+    // The date the IPC counts from as a proficiency check: for a two-part Metro
+    // IPC its first part, otherwise the IPC date itself.
+    const ipcForPc = (ipc && ipcChk && ipcPart?.part1Date && new Date(ipc).getTime() === new Date(ipcChk).getTime())
+      ? new Date(ipcPart.part1Date) : ipc;
+    const pcDueDate = pcDueDateIsFirstEstimate ? addMonths(new Date(ipcForPc), 6) : nextDueRolling(lastPcOnly);
+    ipcPcRaw = { lastIpc: ipc, lastIpcForPc: ipcForPc, lastPc: lastPcOnly };
     // The 8-month limit between proficiency checks (CASR 121.575): when the
     // two last checks sit close enough together that the next one is due before
     // the IPC's own 12 months, the dedicated PC is due by that earlier date. Left
@@ -923,7 +943,7 @@ async function withCurrency(member) {
     let pcDue = pcDueDate;
     let pcNote = pcDueDateIsFirstEstimate ? 'No Proficiency Check completed yet' : null;
     if (ipc && lastPcOnly && pcDue && !ipcIssued) {
-      const [earlier, later] = [new Date(ipc), new Date(lastPcOnly)].sort((x, y) => x - y);
+      const [earlier, later] = [new Date(ipcForPc), new Date(lastPcOnly)].sort((x, y) => x - y);
       const chain = nextChainDeadline(earlier, later);
       const ipcDue = nextDueRolling(ipc);
       const ipcBookedInTime = planned.ipc?.plannedDate && new Date(planned.ipc.plannedDate) <= chain;

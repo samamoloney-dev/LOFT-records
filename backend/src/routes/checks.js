@@ -12,6 +12,7 @@ const { logAction } = require('../lib/audit');
 const { isPlausibleDate, isFutureDate } = require('../lib/dates');
 const { EP_FAMILY_CHECK_TYPES, hasEpApproval, epAssigneeError } = require('../lib/epApproval');
 const { localDateString } = require('../lib/currency');
+const rnpPart = require('../lib/rnpPart');
 const { fileAutomaticCertificate, CERTIFICATE_RULES } = require('../lib/autoCertificate');
 const { refresherBlocksLineCheck, moveRefresherWithLineCheck, fsRecurrentDue, recordFsRecurrent, fsRecurrentOffer } = require('../lib/linkedExpiry');
 
@@ -181,6 +182,7 @@ function isAssignedOnly(user) {
 }
 function visibleToAssignedOnlyUser(user, check, { history }) {
   if (check.checkType === 'UPGRADE_RECORD' || check.assignedTo === user.id) return true;
+  if (rnpPart.rnpExaminerId(check) === user.id && check.details?.part1Result === 'PASS') return true;
   return history && !!check.completedAt;
 }
 
@@ -727,8 +729,16 @@ router.patch('/:id', async (req, res) => {
   // general access to this check type is not a substitute. Admins keep an
   // override (e.g. to fix a mistake or reassign it), same as every other
   // admin-only exception in this app.
-  if (existing.assignedTo && existing.assignedTo !== req.user.id && !isAdmin(req.user)) {
+  // The one other person who may open a two-part Metro IPC is the examiner of its
+  // RNP part, and only once part 1 has passed - and only to fill in that part.
+  const twoPart = rnpPart.isTwoPartIpc(existing);
+  const rnpOnly = twoPart && !isAdmin(req.user) && existing.assignedTo !== req.user.id
+    && rnpPart.rnpExaminerId(existing) === req.user.id && existing.details?.part1Result === 'PASS';
+  if (existing.assignedTo && existing.assignedTo !== req.user.id && !isAdmin(req.user) && !rnpOnly) {
     return res.status(403).json({ error: 'Only the assigned examiner can complete and sign this check' });
+  }
+  if (rnpOnly && ['result', 'completedAt', 'assignedTo', 'assessorName', 'score'].some((k) => Object.prototype.hasOwnProperty.call(req.body, k))) {
+    return res.status(403).json({ error: 'The RNP examiner can only complete the RNP section' });
   }
   // Nor can one nobody has been assigned yet be picked up by a checker who is
   // not shown it (Upgrade Records are started by checkers and stay as they are).
@@ -809,16 +819,84 @@ router.patch('/:id', async (req, res) => {
   if (d.details) {
     // Nor can an ordinary save set or remove the amendment note, or put an old
     // date back over an amended one (the screen sends its whole copy back).
-    const { licencePhoto: ignoredPhoto, dateAmended: ignoredAmendment, ...incoming } = d.details;
+    const {
+      licencePhoto: ignoredPhoto, dateAmended: ignoredAmendment,
+      // Only this route's own two-part logic sets these.
+      part1Result: ignoredPart1Result, part1Date: ignoredPart1Date,
+      rnp: incomingRnp, ...incoming
+    } = d.details;
     if (dateHeld) delete incoming.date;
-    detailsToSave = { ...existing.details, ...incoming };
+    if (!twoPart) {
+      detailsToSave = { ...existing.details, ...incoming };
+    } else if (rnpOnly) {
+      detailsToSave = { ...existing.details };
+    } else if (existing.details?.part1Result === 'PASS' && !isAdmin(req.user)) {
+      // Part 1 has passed and is signed: nothing in it changes any more.
+      detailsToSave = { ...existing.details };
+    } else {
+      detailsToSave = { ...existing.details, ...incoming };
+    }
+    // The RNP section: written by its own examiner (and admins), validated here.
+    if (twoPart && incomingRnp && typeof incomingRnp === 'object'
+      && existing.details?.part1Result === 'PASS' && (rnpOnly || isAdmin(req.user))) {
+      const rnp = { ...(existing.details?.rnp || {}) };
+      for (const key of rnpPart.RNP_FIELDS) {
+        if (Object.prototype.hasOwnProperty.call(incomingRnp, key)) rnp[key] = incomingRnp[key];
+      }
+      if (isAdmin(req.user) && Object.prototype.hasOwnProperty.call(incomingRnp, 'examinerId')
+        && (incomingRnp.examinerId || null) !== (rnp.examinerId || null)) {
+        if (incomingRnp.examinerId) {
+          const { rows: staffRows } = await pool.query('SELECT id, name, arn, role, fleets, check_access FROM users WHERE id = $1', [incomingRnp.examinerId]);
+          const staff = staffRows[0] && { ...staffRows[0], fleets: parsePgArray(staffRows[0].fleets), checkAccess: parsePgArray(staffRows[0].check_access) };
+          const problem = rnpPart.examinerProblem(staff, rnp.flownIn);
+          if (problem) return res.status(400).json({ error: problem });
+          Object.assign(rnp, { examinerId: staff.id, examinerName: staff.name, examinerArn: staff.arn || '', examinerSig: '', examinerSigAt: null });
+        } else {
+          Object.assign(rnp, { examinerId: null, examinerName: '', examinerArn: '', examinerSig: '', examinerSigAt: null });
+        }
+      } else if (rnp.flownIn === 'AIRCRAFT' && rnp.examinerId) {
+        const { rows: staffRows } = await pool.query('SELECT role FROM users WHERE id = $1', [rnp.examinerId]);
+        if (staffRows[0]?.role === 'SIMULATOR_ONLY') return res.status(400).json({ error: 'A Simulator Only examiner cannot conduct the RNP part in the aircraft' });
+      }
+      detailsToSave.rnp = rnp;
+    }
+  }
+
+  // Two-part Metro IPC. Passing part 1 does not complete the check: it is held
+  // open for the RNP part. Failing part 1 is an overall FAIL (the normal path).
+  // The RNP part's result is the check's result, dated the RNP date.
+  let part1Passing = false;
+  if (twoPart && !existing.completedAt) {
+    const merged = detailsToSave || existing.details || {};
+    if (d.result === 'PASS' && merged.part1Result !== 'PASS') {
+      part1Passing = true;
+      detailsToSave = { ...merged, part1Result: 'PASS', part1Date: merged.date || localDateString() };
+      d.result = null;
+      d.completedAt = null;
+    } else if (d.result && merged.part1Result === 'PASS' && !isAdmin(req.user)) {
+      return res.status(409).json({ error: 'Part 1 has passed - the RNP part now decides this check' });
+    } else if (merged.part1Result === 'PASS' && merged.rnp && ['PASS', 'FAIL'].includes(merged.rnp.result)) {
+      const rnp = { ...merged.rnp };
+      if (SETUP_PHASE_AUTO_SIGN) {
+        const now = new Date().toISOString();
+        rnp.examinerSig = rnp.examinerSig || rnp.examinerName || '';
+        rnp.examinerSigAt = rnp.examinerSigAt || now;
+        rnp.applicantSig = rnp.applicantSig || merged.applicantName || existing.crewMemberName || '';
+        rnp.applicantSigAt = rnp.applicantSigAt || now;
+      }
+      const problem = rnpPart.finishProblem(rnp, merged.part1Date || merged.date);
+      if (problem) return res.status(400).json({ error: problem });
+      detailsToSave = { ...merged, rnp };
+      d.result = rnp.result;
+      d.completedAt = rnp.date;
+    }
   }
   // SA 538 (FLIGHT_STANDARDS_RECURRENT_TRAINING) has no Pass/Fail - it's
   // "completed" purely by setting completedAt directly (see
   // FlightStandardsRecurrentTraining.jsx), so d.result is never the
   // completion signal for it the way it is for every other check type here.
   const isCompletingNow = d.result || (d.completedAt && existing.checkType === 'FLIGHT_STANDARDS_RECURRENT_TRAINING');
-  if (SETUP_PHASE_AUTO_SIGN && isCompletingNow) {
+  if (SETUP_PHASE_AUTO_SIGN && (isCompletingNow || part1Passing)) {
     const base = detailsToSave || existing.details || {};
     const now = new Date().toISOString();
     if (ASSESSOR_CANDIDATE_SIGN_TYPES.has(existing.checkType)) {

@@ -166,16 +166,19 @@ router.get('/ipc-pc-spacing', async (req, res) => {
   const [pilots, forms] = await Promise.all([listCrewWithCurrency({ type: 'PILOT' }), openSimForms()]);
 
   const rows = pilots.map((m) => {
-    const { lastIpc, lastPc } = m.ipcPcRaw || {};
-    const spacingDays = (lastIpc && lastPc)
-      ? Math.round(Math.abs(new Date(lastPc).getTime() - new Date(lastIpc).getTime()) / DAY_MS)
+    const { lastIpc, lastPc, lastIpcForPc } = m.ipcPcRaw || {};
+    // For the 8-month chain an IPC counts from its first part (a two-part Metro
+    // IPC); the IPC's own 12 months (below) counts from its completion.
+    const chainIpc = lastIpcForPc || lastIpc;
+    const spacingDays = (chainIpc && lastPc)
+      ? Math.round(Math.abs(new Date(lastPc).getTime() - new Date(chainIpc).getTime()) / DAY_MS)
       : null;
 
     let chainBreach = false;
     let chainBreachDate = null;
     let nextDeadline = null;
-    if (lastIpc && lastPc) {
-      const ipcTime = new Date(lastIpc).getTime();
+    if (chainIpc && lastPc) {
+      const ipcTime = new Date(chainIpc).getTime();
       const pcTime = new Date(lastPc).getTime();
       const earlierTime = Math.min(ipcTime, pcTime);
       const laterTime = Math.max(ipcTime, pcTime);
@@ -187,7 +190,7 @@ router.get('/ipc-pc-spacing', async (req, res) => {
       // Only one check type on file yet (e.g. a new hire's qualifying IPC,
       // no dedicated PC completed) - no previous check to trigger clause
       // (iii), so the plain 8-month rule (clause ii) is all that applies.
-      nextDeadline = addMonths(new Date(lastIpc || lastPc), 8);
+      nextDeadline = addMonths(new Date(chainIpc || lastPc), 8);
     }
 
     // CASR 61.880(3)(e) hard rule - see endOfMonthAfter's own comment.

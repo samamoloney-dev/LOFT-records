@@ -175,6 +175,19 @@ export function buildProficiencyCheckHtml(check, pcItems) {
     allItems: visibleCheckFormItems(s.items.filter((item) => !item.ipcOnly || isIpc), results),
   }));
   const title = VARIANT_LABELS[d.variant] || 'Proficiency Check';
+  // Metro IPC, part 2 (the RNP part) when part 1 passed.
+  const rnp = d.part1Result === 'PASS' && d.rnp ? d.rnp : null;
+  const rnpHtml = rnp ? section('RNP part (second part of the IPC)', [
+    ['Part 1 (simulator)', `PASSED ${d.part1Date ? formatDate(d.part1Date) : ''}`],
+    ['RNP part date', rnp.date ? formatDate(rnp.date) : '—'],
+    ['Flown in', rnp.flownIn === 'AIRCRAFT' ? `Aircraft ${rnp.aircraftReg || ''}` : `Other simulator ${[rnp.fstdNumber, rnp.fstdType].filter(Boolean).join(' / ')}`],
+    ['Ground Component - GNSS and PBN Standards (MOS 2(k))', rnp.groundComponent === 'PASS' ? 'Satisfactory' : rnp.groundComponent === 'FAIL' ? 'Not satisfactory' : '—'],
+    ['Enroute Cruise - Navigate aircraft enroute using ground and satellite navigation systems (CIR.5 121.12.22)', rnp.enrouteCruise === 'PASS' ? 'Satisfactory' : rnp.enrouteCruise === 'FAIL' ? 'Not satisfactory' : '—'],
+    ['RNP examiner', `${rnp.examinerName || ''}${rnp.examinerArn ? ` (ARN ${rnp.examinerArn})` : ''}`],
+    ['RNP examiner signature', rnp.examinerSig || '—'],
+    ['Applicant signature (RNP part)', rnp.applicantSig || '—'],
+    ['RNP comments', rnp.comments || '—'],
+  ]) : '';
 
   const recurrentRows = recurrentItems.map((item) => ({ description: item.description, mos: item.mos, result: pcResultMark(results[item.id]) }));
 
@@ -235,6 +248,7 @@ export function buildProficiencyCheckHtml(check, pcItems) {
       { label: 'Examiner', cells: [{ label: 'ARN', value: d.examinerArn }, { label: 'Name', value: d.examinerName }, { label: 'Signature', value: d.examinerSig }] },
     ])}
     ${section("Examiner's Comments", [['Comments', d.examinerComments || '—']])}
+    ${rnpHtml}
     <div style="margin: 14px 0; font-weight: 700; font-size: 13px;">OVERALL ASSESSMENT: ${resultBadge(check.result)}</div>
     ${signatureBlock([['Applicant signature', d.applicantSig], ['Examiner signature', d.examinerSig]])}
     </div>

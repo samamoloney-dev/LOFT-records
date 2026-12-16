@@ -9,14 +9,17 @@
 //    early, it keeps that month (CASR 61.880).
 //  - Whichever runs out first is the latest date. Never suggest later than it.
 //  - Two pilots a visit, same aircraft type: Captain with First Officer. Two of
-//    the same rank only when there is no other partner. A Training Captain,
-//    Check Captain or Examiner can sit in either seat.
+//    the same rank only when there is no other partner, and alone as a last
+//    resort. A Training Captain, Check Captain or Examiner can sit in either seat.
 //  - A pilot may be suggested up to 2 months early to get a partner, but an IPC
 //    never so early that it loses its expiry month.
 //  - One pair per aircraft type in the sim on any day; types can overlap.
 //  - A visit is 2 days and the check is flown on the second.
-//  - Pilots still in training only get the combined IPC/PC, on or after the date
-//    entered for them.
+//  - Pilots in training are planned like everyone else, as they may be checked to
+//    line before their next one is due. Their PC is aimed at 6 months after the
+//    IPC and never later than 8 months after the last check.
+//  - A pilot in training with no check on record gets their first IPC/PC, on or
+//    after the date entered for them.
 //  - Someone left out gets no suggestions and is nobody's partner. Dates already
 //    booked for them still show, as the sim is taken.
 //  - Someone leaving gets only what falls due by their last day, and nothing
@@ -114,14 +117,14 @@ function nextNeed(state, today) {
   const afterLast = last ? maxDate(tomorrow, addDays(last.date, 1)) : tomorrow;
   const pcLatest = latestProficiencyDate(state.events);
 
-  if (state.training) {
-    if (!state.readyFrom) return null;
-    if (state.events.some((e) => e.ipc && e.date >= state.readyFrom)) return null;
+  if (!last) {
+    // A first IPC: there is nothing to count from, so it waits for a date. The
+    // latest date is only how far ahead to look, so it isn't shown (soft).
+    if (!state.training || !state.readyFrom) return null;
     const notBefore = maxDate(afterLast, state.readyFrom);
-    const latest = minDate(addMonths(maxDate(state.readyFrom, today), EARLY_MONTHS), pcLatest);
-    return { kind: 'IPC', earliest: notBefore, latest, notBefore, preferEarliest: true };
+    const latest = addMonths(maxDate(state.readyFrom, today), EARLY_MONTHS);
+    return { kind: 'IPC', earliest: notBefore, latest, notBefore, preferEarliest: true, soft: true };
   }
-  if (!last) return null;
 
   const { validTo } = state;
   const windowOpens = validTo ? addMonths(validTo, -IPC_WINDOW_MONTHS) : null;
@@ -129,7 +132,13 @@ function nextNeed(state, today) {
   const latest = isIpc ? minDate(pcLatest, validTo) : pcLatest;
   let earliest = addMonths(latest, -EARLY_MONTHS);
   if (isIpc && windowOpens) earliest = maxDate(earliest, windowOpens);
-  return { kind: isIpc ? 'IPC' : 'PC', earliest, latest, notBefore: afterLast, preferEarliest: false };
+  let preferEarliest = false;
+  const lastIpc = state.events.filter((e) => e.ipc).pop()?.date;
+  if (state.training && !isIpc && lastIpc && addMonths(lastIpc, 6) <= latest) {
+    earliest = addMonths(lastIpc, 6);
+    preferEarliest = true;
+  }
+  return { kind: isIpc ? 'IPC' : 'PC', earliest, latest, notBefore: afterLast, preferEarliest };
 }
 
 function applyVisit(state, date, kind) {
@@ -215,7 +224,7 @@ function settleFixed(state, today) {
     const need = nextNeed(state, today);
     if (need && next.date > addMonths(need.latest, EARLY_MONTHS)) return;
     state.fixed.shift();
-    next.entry.pilots.push(visitPilot(state, next.kind, need?.latest, next.date));
+    next.entry.pilots.push(visitPilot(state, next.kind, need?.soft ? null : need?.latest, next.date));
     next.entry.states.push(state);
     applyVisit(state, next.date, next.kind);
   }
@@ -336,7 +345,7 @@ function planSimVisits({ today, pilots, accepted = [] }) {
       fleet,
       day1: slot.day1,
       day2: slot.day2,
-      pilots: members.map((m) => visitPilot(m.state, m.need.kind, m.need.latest, slot.day2)),
+      pilots: members.map((m) => visitPilot(m.state, m.need.kind, m.need.soft ? null : m.need.latest, slot.day2)),
       flags: [...pairingFlags(members.map((m) => m.state)), ...(slot.unusual ? ['UNUSUAL_DAYS'] : [])],
     });
     for (const m of members) {

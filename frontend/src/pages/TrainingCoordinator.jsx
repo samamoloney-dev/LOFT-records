@@ -26,7 +26,9 @@ const ATTENTION_TEXT = {
   NO_DATES: () => 'No IPC or PC date on record',
   NO_FLEET: () => 'No sim aircraft type on their profile',
 };
-export const FLAG_TEXT = { NO_PARTNER: 'No partner', SAME_RANK: 'Same rank', UNUSUAL_DAYS: 'Not the usual days' };
+export const FLAG_TEXT = { NO_PARTNER: 'Going alone', SAME_RANK: 'Same rank', UNUSUAL_DAYS: 'Not the usual days' };
+// Going alone is the planned last resort, not a warning.
+export const flagClass = (flag) => (flag === 'NO_PARTNER' ? 'badge' : 'badge warn');
 
 const PilotLink = ({ id, name }) => <Link to={`/crew/${id}`}>{name}</Link>;
 
@@ -40,13 +42,13 @@ function VisitCard({ visit, busy, onAccept }) {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <strong style={{ fontSize: 14 }}>{longDay(visit.day1)} and {longDay(visit.day2)}</strong>
         <span className="badge">{formatFleet(visit.fleet)}</span>
-        {visit.flags.map((f) => <span key={f} className="badge warn">{FLAG_TEXT[f]}</span>)}
+        {visit.flags.map((f) => <span key={f} className={flagClass(f)}>{FLAG_TEXT[f]}</span>)}
       </div>
       {visit.pilots.map((p) => (
         <div key={`${p.crewMemberId}-${p.kind}`} style={{ fontSize: 13, marginTop: 4 }}>
           <PilotLink id={p.crewMemberId} name={p.name} />
           {' '}· {formatTraineeRole(p.rank)}{p.eitherSeat ? ' (either seat)' : ''} · {kindLabel(p.kind)}{p.training ? ' · in training' : ''}
-          {p.latest && !p.training && (
+          {p.latest && (
             <span style={secondary}> · latest {formatDate(p.latest)}{p.daysEarly > 0 ? ` · ${p.daysEarly} ${p.daysEarly === 1 ? 'day' : 'days'} early` : ''}</span>
           )}
           {p.late && <span className="badge fail" style={{ marginLeft: 6 }}>After latest date</span>}
@@ -89,7 +91,7 @@ function AddVisit({ pilots, busy, onAdd }) {
   const byId = new Map(pilots.map((p) => [p.crewMemberId, p]));
   const first = byId.get(chosen[0].id);
   // An IPC unless the check day is too early to keep the expiry month.
-  const kindFor = (p, kind) => kind || (!p.training && day2 && p.ipcWindowOpens && day2 < p.ipcWindowOpens ? 'PC' : 'IPC');
+  const kindFor = (p, kind) => kind || (day2 && p.ipcWindowOpens && day2 < p.ipcWindowOpens ? 'PC' : 'IPC');
   const members = chosen.filter((c) => byId.has(c.id)).map((c) => ({ pilot: byId.get(c.id), kind: kindFor(byId.get(c.id), c.kind) }));
   const set = (i, change) => setChosen((rows) => rows.map((row, n) => (n === i ? { ...row, ...change } : row)));
 
@@ -139,7 +141,7 @@ function AddVisit({ pilots, busy, onAdd }) {
       </div>
       {members.map(({ pilot, kind }) => {
         const existing = pilot.planned.find((d) => d.kind === kind);
-        const late = !pilot.training && day2 && pilot.latest && day2 > pilot.latest;
+        const late = day2 && pilot.latest && day2 > pilot.latest;
         const gone = day2 && pilot.lastDay && day2 > pilot.lastDay;
         return (
           <div key={pilot.crewMemberId} style={{ fontSize: 13, color: 'var(--text-danger)', marginTop: 6 }}>
@@ -219,7 +221,8 @@ export function TrainingCoordinatorSection() {
   const leftOut = pilots.filter((p) => p.excluded);
   const byId = new Map(pilots.map((p) => [p.crewMemberId, p]));
   const toConfirm = included.filter((p) => p.ipcNeedsConfirm);
-  const trainees = included.filter((p) => p.training);
+  // Only those with nothing to count from need a date typed in.
+  const trainees = included.filter((p) => p.training && !p.lastCheck);
   const leaving = included.filter((p) => p.lastDay);
   const bookedAfter = (p) => data.visits.filter((v) => v.source !== 'suggested'
     && v.pilots.some((m) => m.crewMemberId === p.crewMemberId && m.afterLastDay));
@@ -277,13 +280,12 @@ export function TrainingCoordinatorSection() {
 
       {trainees.length > 0 && (
         <div className="card">
-          <h3 style={heading}>Pilots in training</h3>
-          <div style={secondary}>Enter the earliest date each can go to the sim. Without one they are not given a date.</div>
+          <h3 style={heading}>Pilots in training with no check on record</h3>
+          <div style={secondary}>Enter the earliest date each can go to the sim for their first IPC. Without one they are not given a date.</div>
           {trainees.map((p) => (
             <div key={p.crewMemberId} style={{ ...line, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
               <span style={{ minWidth: 240 }}>
                 <PilotLink id={p.crewMemberId} name={p.name} /> · {formatFleet(p.fleet)} · {formatTraineeRole(p.rank)}
-                {p.lastCheck && <span style={secondary}> · last check {formatDate(p.lastCheck)}, next by {formatDate(p.latest)}</span>}
               </span>
               <div style={{ width: 190 }}>
                 <DateInput
@@ -357,7 +359,7 @@ export function TrainingCoordinatorSection() {
                   <PilotLink id={p.crewMemberId} name={p.name} /> · {formatFleet(p.fleet)} · {formatTraineeRole(p.rank)}
                   <span style={{ ...secondary, display: 'block' }}>
                     {p.lastIpc ? `Last IPC ${formatDate(p.lastIpc)}` : 'No IPC on record'}
-                    {p.nextKind && !p.training ? ` · next ${kindLabel(p.nextKind)} by ${formatDate(p.latest)}` : ''}
+                    {p.nextKind && p.latest ? ` · next ${kindLabel(p.nextKind)} by ${formatDate(p.latest)}` : ''}
                   </span>
                 </span>
                 <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

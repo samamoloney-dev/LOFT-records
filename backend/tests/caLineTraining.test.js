@@ -197,3 +197,31 @@ describe('cabin attendant line training record', () => {
     expect((await agent.put(`/api/ctl/${trainee.id}`).send({ overallResult: 'PASS' })).status).toBe(200);
   });
 });
+
+describe('cabin attendant trainer and the Check to Line checklist', () => {
+  const RECOMMEND = 'Satisfactorily completed all items of the training record and discussion list; recommended for a Check to Line';
+
+  it('lets a CA Trainer fill it in and recommend, leaving the result to the checker', async () => {
+    const trainer = await signedIn('CA_TRAINER', 'trainer@test.local');
+    const hotc = await signedIn('HOTC', 'hotc@test.local');
+    const checker = await signedIn('CA_CHECKER', 'checker@test.local');
+    const trainee = await caTrainee('CA_FOKKER_100');
+    const url = `/api/ctl/${trainee.id}`;
+
+    // Assigned to the checker already: the trainer still prepares it.
+    await hotc.agent.put(url).send({ assignedTo: checker.user.id });
+    // The record isn't complete, so the recommendation is held as for anyone.
+    expect((await trainer.agent.put(url).send({ assessmentItems: { [RECOMMEND]: true } })).status).toBe(409);
+    await hotc.agent.post(`${url}/override`).send({ reason: 'Flown on paper' });
+
+    const saved = await trainer.agent.put(url).send({ assessmentItems: { [RECOMMEND]: true }, comments: 'Ready', assessorSignature: 'Trainer' });
+    expect(saved.status).toBe(200);
+    expect(saved.body.assessmentItems[RECOMMEND]).toBe(true);
+    expect((await trainer.agent.put(url).send({ overallResult: 'PASS' })).status).toBe(403);
+    expect((await trainer.agent.put(url).send({ assignedTo: null })).status).toBe(403);
+    expect((await trainer.agent.post(`${url}/complete`)).status).toBe(403);
+
+    expect((await checker.agent.put(url).send({ overallResult: 'PASS' })).status).toBe(200);
+    expect((await trainer.agent.put(url).send({ comments: 'Late change' })).status).toBe(409);
+  });
+});

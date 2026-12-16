@@ -111,12 +111,16 @@ export function CtlForm({ traineeId, traineeType, fleet, onCompleted }) {
 
   // Flight Ops Admin excluded - Check to Line is a check, and they cannot
   // conduct any checking.
-  // Cabin attendant Check to Line is the Checker's or CA Manager's to fill in
+  // Cabin attendant Check to Line is the Checker's or CA Manager's to assess
   // (mirrors the server's canAssessCheckToLine).
   const canEdit = (isCabinAttendant
     ? ['HOTC', 'HOFO', 'ALTERNATE', 'CA_CHECKER', 'CA_MANAGER']
     : ['HOTC', 'HOFO', 'ALTERNATE', 'EXAMINER']).includes(user.role);
   const form = data?.form || { assessmentItems: {}, sectorDetails: {}, ntsScores: {}, comments: '', overallResult: null, overallScore: null };
+  // A CA Trainer fills in the checklist, recommends and signs with the trainee,
+  // until the checker records a result.
+  const isTrainerPreparing = isCabinAttendant && user.role === 'CA_TRAINER';
+  const canFillChecklist = canEdit || (isTrainerPreparing && !form.overallResult);
   // Cabin attendants: what the line training record still needs before Check to
   // Line. HOTC or HOFO can go ahead anyway, with a reason that stays on record.
   const missing = data?.missing || [];
@@ -266,7 +270,7 @@ export function CtlForm({ traineeId, traineeType, fleet, onCompleted }) {
     openPrintWindow('Check to Line Assessment', buildCtlFormHtml(data, traineeType));
   }
 
-  const locked = !canEdit || !!form.completedAt;
+  const locked = !canFillChecklist || !!form.completedAt;
 
   return (
     <div className="card">
@@ -347,7 +351,7 @@ export function CtlForm({ traineeId, traineeType, fleet, onCompleted }) {
               </div>
               <div className="grid2">
                 <PinSignature
-                  label="Trainer / assessor signature" personType="user" personId={form.assignedTo || user.id}
+                  label="Trainer / assessor signature" personType="user" personId={isTrainerPreparing ? user.id : form.assignedTo || user.id}
                   signedName={form.assessorSignature} signedAt={form.assessorSignatureAt} disabled={locked}
                   onSigned={(name, at) => save({ assessorSignature: name, assessorSignatureAt: at })}
                 />
@@ -459,7 +463,13 @@ export function CtlForm({ traineeId, traineeType, fleet, onCompleted }) {
             </>
           )}
 
-          {!locked && !allItemsAnswered && (
+          {isTrainerPreparing && !form.completedAt && (
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0.75rem 0' }}>
+              Tick the checklist, with the last line as your recommendation, and sign with the trainee. The Check Cabin Attendant records the result.
+            </div>
+          )}
+
+          {!locked && !isTrainerPreparing && !allItemsAnswered && (
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0.75rem 0' }}>
               Every item above must be ticked or filled in before the overall result can be set.
               {missingItems.length > 0 && <> Still to do: {missingItems.join('; ')}.</>}
@@ -467,7 +477,7 @@ export function CtlForm({ traineeId, traineeType, fleet, onCompleted }) {
           )}
           <div className="field" style={{ marginTop: 12 }}>
             <label>Overall result</label>
-            <select disabled={locked || !allItemsAnswered} value={form.overallResult || ''} onChange={(e) => setResult(e.target.value || null)}>
+            <select disabled={!canEdit || !!form.completedAt || !allItemsAnswered} value={form.overallResult || ''} onChange={(e) => setResult(e.target.value || null)}>
               <option value="">—</option>
               <option value="PASS" disabled={held}>PASS</option>
               <option value="FAIL">FAIL</option>

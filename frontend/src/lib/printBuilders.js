@@ -284,7 +284,7 @@ export function buildPilotLineCheckHtml(check, items, refresherCompetency, crewM
       let tick = '';
       if (item.kind === 'text') tick = v || '';
       else if (item.kind === 'score') tick = v !== undefined ? String(v) : '';
-      else tick = v === true ? '✓' : v === false ? '✗' : '';
+      else tick = v === true ? '✓' : v === false ? '✗' : v === 'NA' ? 'N/A' : '';
       rows.push({ description: item.description, tick });
     }
   }

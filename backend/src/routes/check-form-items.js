@@ -28,14 +28,14 @@ const FORM_KEYS = [
   // SA 538 - see FlightStandardsRecurrentTraining.jsx.
   'FLIGHT_STANDARDS_RECURRENT_TRAINING',
 ];
-// tick: plain S/X. score_code: NTS marker (score + code). text: a free-text
+// tick: plain S/X. tick_na: the same, or N/A (Pilot Line Check). score_code: NTS marker (score + code). text: a free-text
 // answer (e.g. which aircraft system was discussed). score: a plain 1-5
 // numeric score with no code (Pilot Line Check's Non-Technical Skill
 // Assessment markers). observation: Developing/Adequate/Strong rating plus
 // a Yes/No minimum-standard flag. yesno: plain Yes/No. satisfactory:
 // Satisfactory/Unsatisfactory (the latter three are Captain in Training's
 // own answer styles, see CaptainInTrainingForm.jsx).
-const ITEM_KINDS = ['tick', 'score_code', 'text', 'score', 'observation', 'yesno', 'satisfactory'];
+const ITEM_KINDS = ['tick', 'tick_na', 'score_code', 'text', 'score', 'observation', 'yesno', 'satisfactory'];
 const FLEET_VALUES = ['DASH_8', 'FOKKER_100', 'METRO_23', 'CA_DASH_8', 'CA_FOKKER_100'];
 
 // Anyone who can reach a check form needs to be able to read its item

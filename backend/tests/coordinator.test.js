@@ -176,16 +176,33 @@ describe('sim days', () => {
 });
 
 describe('pilots in training, overdue pilots and booked dates', () => {
-  it('waits for an earliest date, then suggests one IPC/PC and nothing after', () => {
+  it('waits for an earliest date for a first IPC, then carries on the cycle', () => {
     const waiting = pilot('new', { training: true, ipc: null, pc: null });
     expect(visitsOf(planSimVisits({ today: TODAY, pilots: [waiting] }), 'new')).toEqual([]);
 
     const plan = planSimVisits({ today: TODAY, pilots: [{ ...waiting, readyFrom: '2027-02-10' }] });
-    const visits = visitsOf(plan, 'new');
-    expect(visits).toHaveLength(1);
-    expect(visits[0].day1 >= '2027-02-10').toBe(true);
-    expect(visits[0].day1 < '2027-02-24').toBe(true);
-    expect(visits[0].pilots[0].kind).toBe('IPC');
+    const [first, next] = visitsOf(plan, 'new');
+    expect(first.day1 >= '2027-02-10').toBe(true);
+    expect(first.day1 < '2027-02-24').toBe(true);
+    expect(first.pilots[0]).toMatchObject({ kind: 'IPC', latest: null });
+    // The PC follows 6 months on.
+    expect(next.pilots[0].kind).toBe('PC');
+    expect(next.day2 >= addMonths(first.day2, 6)).toBe(true);
+    expect(next.day2 < addMonths(first.day2, 7)).toBe(true);
+  });
+
+  it('plans a pilot in training with a check on record 6 months after the IPC, without a typed date', () => {
+    const trainee = pilot('new', { training: true, ipc: '2026-11-30', pc: null });
+    expect(nextNeed(trainee, TODAY)).toMatchObject({ kind: 'PC', earliest: '2027-05-30', latest: '2027-07-30' });
+    const [first] = visitsOf(planSimVisits({ today: TODAY, pilots: [trainee] }), 'new');
+    expect(first.day2 >= '2027-05-30' && first.day2 <= '2027-06-15').toBe(true);
+  });
+
+  it('gives a pilot in training the usual IPC dates, ignoring a typed date on the deadline', () => {
+    const trainee = pilot('new', { training: true, ipc: '2026-02-28', pc: '2026-07-28', readyFrom: '2027-02-28' });
+    const plan = planSimVisits({ today: TODAY, pilots: [trainee] });
+    expect(plan.attention).toEqual([]);
+    expect(visitsOf(plan, 'new')[0].day2 <= '2027-02-28').toBe(true);
   });
 
   it('flags an overdue pilot, still showing any date booked for them', () => {

@@ -40,15 +40,20 @@ async function assertTraineeVisible(req, res, traineeId) {
   return trainee;
 }
 
-// Filling in and signing a Check to Line is an assessor's job - for cabin
-// attendants that's specifically the Checker (Check Cabin Attendant or
-// Cabin Attendant Manager), never the Trainer, even though a CA Trainer can
-// otherwise view/access this trainee's record. Pilot Check to Line is
-// unaffected - unchanged from canAccessTraineeRecord alone.
+// Assessing a Check to Line is for cabin attendants specifically the Checker's
+// job (Check Cabin Attendant or Cabin Attendant Manager). A CA Trainer can fill
+// in the preparation checklist and recommend the trainee, as on the paper form,
+// but not record the result. Pilot Check to Line is unchanged from
+// canAccessTraineeRecord alone.
 function canAssessCheckToLine(user, trainee) {
   if (trainee.type !== 'CABIN_ATTENDANT') return true;
   return isAdmin(user) || user.role === 'CA_CHECKER' || user.role === 'CA_MANAGER';
 }
+
+// What a CA Trainer may save: the checklist (with the recommendation), comments
+// and the two signatures on the preparation checklist.
+const PREPARATION_FIELDS = ['assessmentItems', 'comments', 'assessorSignature', 'assessorSignatureAt', 'candidateSignature', 'candidateSignatureAt'];
+const canOnlyPrepare = (user, trainee) => trainee.type === 'CABIN_ATTENDANT' && user.role === 'CA_TRAINER';
 
 // The last line of the cabin attendant checklist is the recommendation itself.
 const CA_RECOMMENDATION = 'Satisfactorily completed all items of the training record and discussion list; recommended for a Check to Line';
@@ -131,8 +136,12 @@ const upsertSchema = z.object({
 router.put('/:traineeId', async (req, res) => {
   const trainee = await assertTraineeVisible(req, res, req.params.traineeId);
   if (!trainee) return;
-  if (!canAssessCheckToLine(req.user, trainee)) {
+  const preparing = canOnlyPrepare(req.user, trainee);
+  if (!preparing && !canAssessCheckToLine(req.user, trainee)) {
     return res.status(403).json({ error: 'Only a Check Cabin Attendant, Cabin Attendant Manager, or admin can complete and sign this Check to Line' });
+  }
+  if (preparing && Object.keys(req.body || {}).some((key) => !PREPARATION_FIELDS.includes(key))) {
+    return res.status(403).json({ error: 'The result and assignment of a Check to Line are for the Check Cabin Attendant' });
   }
 
   const parsed = upsertSchema.safeParse(req.body);
@@ -143,11 +152,15 @@ router.put('/:traineeId', async (req, res) => {
   // fill it in, complete it, and sign it - mirrors checks.js's own
   // assignedTo safeguard. Admins keep an override.
   const { rows: existingCtlRows } = await pool.query(
-    'SELECT assigned_to FROM check_to_line_forms WHERE trainee_id = $1',
+    'SELECT assigned_to, overall_result, completed_at FROM check_to_line_forms WHERE trainee_id = $1',
     [req.params.traineeId],
   );
+  if (preparing && (existingCtlRows[0]?.overall_result || existingCtlRows[0]?.completed_at)) {
+    return res.status(409).json({ error: 'This Check to Line has already been assessed' });
+  }
   const existingAssignedTo = existingCtlRows[0]?.assigned_to || null;
-  if (existingAssignedTo && existingAssignedTo !== req.user.id && !isAdmin(req.user)) {
+  // The assignee is the checker; the trainer's preparation comes before them.
+  if (!preparing && existingAssignedTo && existingAssignedTo !== req.user.id && !isAdmin(req.user)) {
     return res.status(403).json({ error: 'Only the assigned examiner can complete and sign this check' });
   }
 

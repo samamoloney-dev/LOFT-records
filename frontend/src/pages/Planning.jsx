@@ -7,7 +7,7 @@ import { DueBadge } from '../components/DueBadge';
 import { perthDay } from '../lib/localDate';
 import { DateInput } from '../components/DateInput';
 import { FsRecurrentOffer, issueFsRecurrent } from '../components/FsRecurrentOffer';
-import { TrainingCoordinatorSection, FLAG_TEXT, kindLabel, longDay } from './TrainingCoordinator';
+import { TrainingCoordinatorSection, FLAG_TEXT, flagClass, kindLabel, longDay } from './TrainingCoordinator';
 import { GroundCoordinator } from './GroundCoordinator';
 import { TabBar } from '../components/TabBar';
 
@@ -279,7 +279,7 @@ function PlannedChecksSection() {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <strong style={{ fontSize: 14 }}>{visit.source === 'planned' ? `Check day ${longDay(visit.day2)}` : `${longDay(visit.day1)} and ${longDay(visit.day2)}`}</strong>
             <span className="badge">{formatFleet(visit.fleet)} sim</span>
-            {visit.flags.map((f) => <span key={f} className="badge warn">{FLAG_TEXT[f]}</span>)}
+            {visit.flags.map((f) => <span key={f} className={flagClass(f)}>{FLAG_TEXT[f]}</span>)}
             {visit.source === 'accepted' && <button type="button" className="btn quiet danger" style={{ marginLeft: 'auto' }} onClick={() => removeVisit(visit)}>Remove visit</button>}
           </div>
           {visit.source === 'planned' && <div style={muted}>One visit: planned by hand on each pilot's profile, same day and same instructor. Change a date or instructor on a pilot below and it leaves the visit.</div>}

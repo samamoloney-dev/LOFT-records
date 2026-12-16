@@ -1058,6 +1058,7 @@ function CheckFormItemsSection() {
               <label>Item type</label>
               <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
                 <option value="tick">Tick (satisfactory/not)</option>
+                <option value="tick_na">Tick or N/A</option>
                 <option value="text">Free text</option>
                 <option value="score">Score (1-5, no code)</option>
               </select>
@@ -1113,6 +1114,7 @@ function CheckFormItemsSection() {
                   {item.kind === 'score_code' ? ' · Score + code' : ''}
                   {item.kind === 'text' ? ' · Free text' : ''}
                   {item.kind === 'score' ? ' · Score (1-5)' : ''}
+                  {item.kind === 'tick_na' ? ' · Tick or N/A' : ''}
                   {item.kind === 'observation' ? ' · Observation + min standard' : ''}
                   {item.kind === 'yesno' ? ' · Yes/No' : ''}
                   {item.kind === 'satisfactory' ? ' · Satisfactory/Unsatisfactory' : ''}

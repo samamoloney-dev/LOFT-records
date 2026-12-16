@@ -152,7 +152,7 @@ router.get('/', async (req, res) => {
         ipcNeedsConfirm: p.ipcNeedsConfirm,
         ipcEntered: p.ipcEntered,
         nextKind: need?.kind || null,
-        latest: p.training ? planner.latestProficiencyDate(p.events) : need?.latest || null,
+        latest: need && !need.soft ? need.latest : null,
         // Before this day an IPC would lose the expiry month.
         ipcWindowOpens: p.validTo ? planner.addMonths(p.validTo, -3) : null,
         planned: p.planned,

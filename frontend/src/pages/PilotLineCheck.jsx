@@ -125,7 +125,7 @@ function ItemRow({ item, value, disabled, onChange }) {
     );
   }
 
-  // Plain tick.
+  // Plain tick, with N/A where the item may not apply (kind 'tick_na').
   return (
     <div className="row" style={{ cursor: 'default' }}>
       <div style={{ flex: 1, fontSize: 13 }}>
@@ -135,6 +135,9 @@ function ItemRow({ item, value, disabled, onChange }) {
       <div style={{ display: 'flex', gap: 4 }}>
         <button type="button" className={`tick-btn ${value === true ? 'active-pass' : ''}`} disabled={disabled} onClick={() => onChange(true)}>✓</button>
         <button type="button" className={`tick-btn ${value === false ? 'active-fail' : ''}`} disabled={disabled} onClick={() => onChange(false)}>✗</button>
+        {item.kind === 'tick_na' && (
+          <button type="button" className={`tick-btn ${value === 'NA' ? 'active-pass' : ''}`} disabled={disabled} onClick={() => onChange('NA')}>N/A</button>
+        )}
       </div>
     </div>
   );

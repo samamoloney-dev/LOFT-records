@@ -225,3 +225,25 @@ describe('cabin attendant trainer and the Check to Line checklist', () => {
     expect((await trainer.agent.put(url).send({ comments: 'Late change' })).status).toBe(409);
   });
 });
+
+describe('pilot line check form revision', () => {
+  it('keeps the revision a check was done on', async () => {
+    await pool.query(
+      `INSERT INTO form_reference_docs (form_key, doc_ref, revision) VALUES ('PILOT_LINE_CHECK', 'DOC', '26/02')
+       ON CONFLICT (form_key) DO UPDATE SET revision = '26/02'`,
+    );
+    const add = async (date) => (await pool.query(
+      `INSERT INTO checks (check_type, applies_to, completed_at, result) VALUES ('PILOT_LINE_CHECK', 'PILOT', $1, 'PASS') RETURNING id, form_revision`,
+      [date],
+    )).rows[0];
+    const old = await add('2026-12-10');
+    const current = await add('2026-12-16');
+    expect([old.form_revision, current.form_revision]).toEqual(['26/01', '26/02']);
+
+    // A later revision changes neither.
+    await pool.query("UPDATE form_reference_docs SET revision = '27/01' WHERE form_key = 'PILOT_LINE_CHECK'");
+    await pool.query("UPDATE checks SET details = '{}'::jsonb");
+    const { rows } = await pool.query('SELECT form_revision FROM checks ORDER BY completed_at');
+    expect(rows.map((r) => r.form_revision)).toEqual(['26/01', '26/02']);
+  });
+});

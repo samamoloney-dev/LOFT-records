@@ -135,7 +135,7 @@ function ItemRow({ item, value, disabled, onChange }) {
       <div style={{ display: 'flex', gap: 4 }}>
         <button type="button" className={`tick-btn ${value === true ? 'active-pass' : ''}`} disabled={disabled} onClick={() => onChange(true)}>✓</button>
         <button type="button" className={`tick-btn ${value === false ? 'active-fail' : ''}`} disabled={disabled} onClick={() => onChange(false)}>✗</button>
-        {item.kind === 'tick_na' && (
+        {item.kind === 'tick_na' && (!disabled || value === 'NA') && (
           <button type="button" className={`tick-btn ${value === 'NA' ? 'active-pass' : ''}`} disabled={disabled} onClick={() => onChange('NA')}>N/A</button>
         )}
       </div>
@@ -338,7 +338,7 @@ export function PilotLineCheck({ crewMemberId, crewMemberName, archived = false,
         </div>
 
         <CheckDateAmend check={selected} setChecks={setChecks} />
-        <ReferenceDocLine formKey="PILOT_LINE_CHECK" />
+        <ReferenceDocLine formKey="PILOT_LINE_CHECK" revision={selected.formRevision} />
         <div className="card">
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>
             {selected.assignedToName ? `${selected.assignedToRole ? formatUserRole(selected.assignedToRole) : 'Assigned to'} ${selected.assignedToName}${selected.assignedToArn ? ` · ARN ${selected.assignedToArn}` : ''}` : 'Unassigned'}

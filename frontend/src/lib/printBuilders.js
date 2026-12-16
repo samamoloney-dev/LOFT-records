@@ -22,7 +22,7 @@ import { referenceDocLine, formFooterText } from './referenceDocs';
 
 // The "Check conducted IAW specific Instructor Reference Documents DOC###" line
 // printed under each form's title - see lib/referenceDocs.js.
-const refLine = (formKey) => `<div class="meta">${formFooterText(formKey)} · ${referenceDocLine(formKey)}</div><span data-form-key="${formKey}" style="display:none"></span>`;
+const refLine = (formKey, revision) => `<div class="meta">${formFooterText(formKey, revision)} · ${referenceDocLine(formKey)}</div><span data-form-key="${formKey}" data-form-revision="${revision || ''}" style="display:none"></span>`;
 // Just the form number and revision, for forms with no instructor reference line.
 export const formLine = (formKey) => `<div class="meta">${formFooterText(formKey)}</div><span data-form-key="${formKey}" style="display:none"></span>`;
 
@@ -292,7 +292,7 @@ export function buildPilotLineCheckHtml(check, items, refresherCompetency, crewM
     <div class="compact">
       <h1>Line Check</h1>
       <div class="meta">${crewMemberName} · ${d.actype || 'No aircraft type'} · ${d.date ? formatDate(d.date) : ''}</div>
-      ${refLine('PILOT_LINE_CHECK')}
+      ${refLine('PILOT_LINE_CHECK', check.formRevision)}
       ${tickTable(rows, { twoColumn: true })}
       ${section('Details', [
         ['Check conducted in', seatCheck.length > 0 ? seatCheck.join(', ') : '—'],

@@ -42,8 +42,8 @@ export function referenceDocLine(formKey) {
 }
 
 // "Form SA### Rev 27/01" - on screen above each form and in the footer of every
-// printed page.
-export function formFooterText(formKey) {
+// printed page. A signed-off record passes the revision it was done on.
+export function formFooterText(formKey, revision) {
   const d = docs?.[formKey];
-  return `Form ${d?.formNumber || DEFAULT_FORM_NUMBER} Rev ${d?.revision || DEFAULT_REVISION}`;
+  return `Form ${d?.formNumber || DEFAULT_FORM_NUMBER} Rev ${revision || d?.revision || DEFAULT_REVISION}`;
 }

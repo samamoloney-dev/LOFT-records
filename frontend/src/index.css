@@ -460,3 +460,7 @@ button.panel-more { display: block; width: 100%; border: none; border-radius: 0;
   .staff-row .list-main { flex: none; }
   .staff-actions { justify-content: flex-end; }
 }
+
+/* Currency Overview: due or overdue with nothing rostered and no form issued. */
+.card.flag-row, .card.flag-row:hover { background: #fbdada; border: 1.5px solid #c62828; }
+.flag-row .flag-name { color: #b3261e; font-weight: 700 !important; }

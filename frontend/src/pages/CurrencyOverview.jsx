@@ -111,6 +111,9 @@ function expiryText(dueDate) {
   return `due in ${days} day${days === 1 ? '' : 's'}`;
 }
 
+// Due within this many days (or overdue) with nothing booked: the row goes red.
+const FLAG_DAYS = 10;
+
 function StatusPill({ status }) {
   return (
     <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 500, ...STATUS_STYLES[status] }}>
@@ -333,6 +336,7 @@ export function CurrencyOverview() {
     if (new Date(r.plannedDate) < today) return false;
     return r.rostered !== undefined ? !!r.rostered : true;
   };
+  const needsBooking = (r) => !!r.dueDate && r.status !== 'in_training' && daysToExpiry(r.dueDate) <= FLAG_DAYS && !isInHand(r);
   const filteredRows = rows
     .filter((r) => statusFilter === 'all' || r.status === statusFilter)
     .filter((r) => fleetFilter === 'all' || (fleetFilter === 'CABIN_ATTENDANTS' ? r.fleets.some((f) => CABIN_FLEETS.includes(f)) : r.fleets.includes(fleetFilter)))
@@ -401,9 +405,9 @@ export function CurrencyOverview() {
 
       {filteredRows.length === 0 && <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Nothing here.</div>}
       {filteredRows.map((r, i) => (
-        <div key={i} className="card row" onClick={() => navigate(r.isStaff ? '/fs-staff' : crewLinkForItem(r.memberId, r.item))}>
+        <div key={i} className={`card row${needsBooking(r) ? ' flag-row' : ''}`} onClick={() => navigate(r.isStaff ? '/fs-staff' : crewLinkForItem(r.memberId, r.item))}>
           <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 500 }}>{r.name}</div>
+            <div className="flag-name" style={{ fontWeight: 500 }}>{r.name}</div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
               {r.fleet} · {r.item}{r.completedDate ? ` · Completed ${formatDate(r.completedDate)}` : ''}{r.dueDate ? ` · Due ${formatDate(r.dueDate)} (${expiryText(r.dueDate)})` : ''}
             </div>

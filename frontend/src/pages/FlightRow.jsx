@@ -7,6 +7,7 @@ import { TrainerPicker } from '../components/TrainerPicker';
 import { caSheetFor } from '../lib/caSheets';
 import { AutoTextarea } from '../components/AutoTextarea';
 import { PinSignature } from '../components/PinSignature';
+import { TabBar } from '../components/TabBar';
 
 const RATINGS = ['Below standard', 'Standard', 'Above average', 'Outstanding'];
 
@@ -202,7 +203,7 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
 
   return (
     <div className="card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <div>
           <div style={{ fontWeight: 500 }}>
             {(isCabinAttendant ? caSheet.loftNo || loftNumber : loftNumber) ? `LOFT ${isCabinAttendant ? caSheet.loftNo || loftNumber : loftNumber} · ` : ''}
@@ -217,10 +218,10 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
             {flight.archived ? ' · Archived' : ''}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {canReopen && <button onClick={reopen}>Reopen</button>}
-          <button onClick={() => setEditing((v) => !v)}>{editing ? 'Close' : 'Open'}</button>
-          {canDelete && <button className="danger" onClick={deleteFlight}>Delete</button>}
+        <div style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
+          {canDelete && <button className="btn quiet danger" onClick={deleteFlight}>Delete</button>}
+          {canReopen && <button className="btn" onClick={reopen}>Reopen</button>}
+          <button className={editing ? 'btn' : 'btn primary'} onClick={() => setEditing((v) => !v)}>{editing ? 'Close' : 'Open'}</button>
         </div>
       </div>
       {error && !editing && <div className="error-text">{error}</div>}
@@ -277,21 +278,18 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
         <div style={{ marginTop: '0.75rem' }}>
           {/* Pilot flights are a single page, so only cabin crew need tabs. */}
           {isCabinAttendant && (
-            <div style={{ display: 'flex', gap: 0, marginBottom: '0.875rem', borderBottom: '0.5px solid var(--border)', flexWrap: 'wrap' }}>
-              {[
+            <TabBar
+              sub
+              active={subTab}
+              onSelect={setSubTab}
+              tabs={[
                 { key: 'details', label: 'Flight Details' },
                 { key: 'tasks', label: fleet === 'CA_DASH_8' ? 'Required Tasks' : 'Duties' },
                 { key: 'other', label: 'Other Completed Tasks' },
                 { key: 'development', label: 'Development Required' },
                 { key: 'homework', label: 'Homework' },
-              ].map((t) => (
-                <button
-                  key={t.key}
-                  onClick={() => setSubTab(t.key)}
-                  style={{ border: 'none', background: 'none', padding: '6px 12px', borderBottom: subTab === t.key ? '2px solid var(--text-primary)' : '2px solid transparent', fontWeight: subTab === t.key ? 500 : 400 }}
-                >{t.label}</button>
-              ))}
-            </div>
+              ]}
+            />
           )}
 
           {subTab === 'details' && (
@@ -466,8 +464,12 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
                 />
               </div>
 
-              {canEdit && <button className="primary" onClick={finalize}>{isCabinAttendant ? 'Completed' : 'Finalise flight'}</button>}
-              {canAcknowledge && <button className="primary" onClick={acknowledge}>Acknowledge debrief</button>}
+              {(canEdit || canAcknowledge) && (
+                <div className="form-actions">
+                  {canEdit && <button className="btn primary" onClick={finalize}>{isCabinAttendant ? 'Mark flight completed' : 'Finalise flight'}</button>}
+                  {canAcknowledge && <button className="btn primary" onClick={acknowledge}>Acknowledge debrief</button>}
+                </div>
+              )}
             </>
           )}
 

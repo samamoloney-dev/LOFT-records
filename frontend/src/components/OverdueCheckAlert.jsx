@@ -22,6 +22,7 @@ import { formatDate } from '../lib/format';
 export function OverdueCheckAlert() {
   const { user } = useAuth();
   const [data, setData] = useState({ mine: [], all: [] });
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     api.get('/api/checks/alerts/overdue-completion').then(setData).catch(() => {});
@@ -36,21 +37,25 @@ export function OverdueCheckAlert() {
 
   return (
     <div className="card top-alert" style={{ background: 'var(--bg-danger)', color: 'var(--text-danger)', marginBottom: '1rem' }}>
-      <div style={{ fontWeight: 500, marginBottom: 8 }}>
+      <div style={{ fontWeight: 600, marginBottom: 6 }}>
         {data.mine.length > 0
           ? `You have ${data.mine.length} check form${data.mine.length === 1 ? '' : 's'} overdue for completion`
           : `${rows.length} check form${rows.length === 1 ? '' : 's'} overdue for completion`}
       </div>
-      {rows.map((r) => (
-        <Link
-          key={r.id}
-          to={r.linkTo}
-          style={{ display: 'block', fontSize: 13, color: 'inherit', padding: '3px 0' }}
-        >
-          {r.subjectName} · {r.label} · {r.label === 'Check to Line' ? 'last sector' : 'scheduled'} {formatDate(r.scheduledDate)} ({r.daysOverdue} day{r.daysOverdue === 1 ? '' : 's'} overdue)
-          {r.assignedTo === user.id ? ' · assigned to you' : r.assignedToName ? ` · assigned to ${r.assignedToName}` : ' · unassigned'}
+      {(showAll ? rows : rows.slice(0, 3)).map((r) => (
+        <Link key={r.id} to={r.linkTo} className="alert-row">
+          <span><strong>{r.subjectName}</strong> · {r.label}</span>
+          <span className="alert-when">
+            {r.daysOverdue} day{r.daysOverdue === 1 ? '' : 's'} overdue · {r.label === 'Check to Line' ? 'last sector' : 'scheduled'} {formatDate(r.scheduledDate)}
+            {r.assignedTo === user.id ? ' · you' : r.assignedToName ? ` · ${r.assignedToName}` : ' · unassigned'}
+          </span>
         </Link>
       ))}
+      {rows.length > 3 && (
+        <button type="button" className="link-button" style={{ color: 'inherit', marginTop: 4 }} onClick={() => setShowAll((v) => !v)}>
+          {showAll ? 'Show fewer' : `Show all ${rows.length}`}
+        </button>
+      )}
     </div>
   );
 }

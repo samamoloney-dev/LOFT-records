@@ -9,8 +9,8 @@ export function ArchiveButton({ archived, canArchive, onArchive, onUnarchive }) 
   if (!ADMIN_ROLES.includes(user.role)) return null;
 
   if (archived) {
-    return <button onClick={onUnarchive}>Unarchive</button>;
+    return <button className="btn" onClick={onUnarchive}>Unarchive</button>;
   }
   if (!canArchive) return null;
-  return <button className="primary" onClick={onArchive}>Archive</button>;
+  return <button className="btn" onClick={onArchive}>Archive</button>;
 }

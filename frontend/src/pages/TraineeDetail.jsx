@@ -268,7 +268,7 @@ function FlightsTab({ traineeId, trainee, flights, onFlightsChange, ctlCompleted
                 <input type="number" step="0.1" value={newFlightHours} onChange={(e) => setNewFlightHours(e.target.value)} required />
               </div>
             )}
-            <button type="submit" className="primary">Add flight</button>
+            <button type="submit" className="btn primary" style={{ padding: '10px 18px' }}>Add flight</button>
           </form>
         )}
         {error && <div className="error-text">{error}</div>}

@@ -19,14 +19,38 @@ const CARD_STYLES = {
 function SummaryCard({ label, value, color, onClick }) {
   const style = value === 0 ? CARD_STYLES.gray : CARD_STYLES[color];
   return (
-    <div
-      className="card"
-      onClick={onClick}
-      style={{ ...style, flex: '1 1 140px', textAlign: 'center', cursor: 'pointer' }}
-    >
-      <div style={{ fontSize: 26, fontWeight: 600 }}>{value}</div>
-      <div style={{ fontSize: 12, marginTop: 2 }}>{label}</div>
-    </div>
+    <button type="button" className="stat-tile" onClick={onClick} style={style}>
+      <span className="stat-value">{value}</span>
+      <span className="stat-label">{label}</span>
+    </button>
+  );
+}
+
+// A titled white box holding a list of rows.
+function Panel({ title, note, action, onAction, children }) {
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h3>{title}{note && <span className="panel-note"> · {note}</span>}</h3>
+        {action && <button type="button" className="link-button" onClick={onAction}>{action}</button>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// The first few rows, with the rest behind a button.
+function ShortList({ items, limit, render }) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      {(all ? items : items.slice(0, limit)).map(render)}
+      {items.length > limit && (
+        <button type="button" className="panel-more" onClick={() => setAll((v) => !v)}>
+          {all ? 'Show fewer' : `Show all ${items.length}`}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -43,25 +67,29 @@ const ATTENTION_ROW_STYLES = {
 
 function NeedsAttentionPanel({ data, total, navigate }) {
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '0.5rem' }}>
-        <h3 style={{ margin: 0 }}>Needs Attention</h3>
-        {total > data.length && (
-          <span
-            style={{ fontSize: 12, color: 'var(--text-accent)', cursor: 'pointer' }}
-            onClick={() => navigate('/currency?filter=overdue')}
-          >View all ({total})</span>
-        )}
-      </div>
-      {data.length === 0 && (
-        <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Nothing needs attention right now.</div>
-      )}
-      {data.map((row) => (
-        <div key={row.key} className="card row" onClick={() => navigate(row.linkTo)} style={ATTENTION_ROW_STYLES[row.status]}>
-          <div style={{ fontSize: 13 }}>{row.text}</div>
-        </div>
-      ))}
-    </div>
+    <Panel
+      title="Needs Attention"
+      action={total > data.length ? `View all (${total})` : null}
+      onAction={() => navigate('/currency?filter=overdue')}
+    >
+      {data.length === 0 && <div className="panel-empty">Nothing needs attention right now.</div>}
+      {data.map((row) => {
+        // Sent as "Name — item — how late — what is missing".
+        const [name, item, ...rest] = row.text.split(' — ');
+        const style = ATTENTION_ROW_STYLES[row.status];
+        const pill = style ? rest.shift() : null;
+        return (
+          <div key={row.key} className="list-row" onClick={() => navigate(row.linkTo)}>
+            <span className="list-mark" style={{ background: style ? style.color : 'var(--border-strong)' }} />
+            <div className="list-main">
+              <div className="list-title">{name}</div>
+              <div className="list-sub">{[item, ...rest].join(' · ')}</div>
+            </div>
+            {pill && <span className="pill" style={style}>{pill}</span>}
+          </div>
+        );
+      })}
+    </Panel>
   );
 }
 
@@ -73,10 +101,6 @@ const COMING_UP_FILTERS = [
   { key: 'courses', label: 'Courses & competencies' },
   { key: 'open', label: 'Not yet rostered' },
 ];
-
-function Badge({ style, children }) {
-  return <span className="badge" style={{ fontSize: 11, ...style }}>{children}</span>;
-}
 
 // Box colour: how urgent it is (red = overdue or due within 10 days, amber =
 // 11-30 days, yellow = 31-45 days) until something has been done about it -
@@ -114,6 +138,16 @@ function daysPill(row) {
   return { text: row.daysLeft === 0 ? 'Due today' : `${n} ${unit} to go`, style };
 }
 
+// What has been done about an item, in a line under its days pill.
+function stateText(row) {
+  const who = [row.assignedToName, row.issued && row.formDate ? formatDate(row.formDate) : null];
+  if (row.refresherDone) return 'Completed - follows the line check';
+  if (row.issued) return ['Check form issued', ...who].filter(Boolean).join(' · ');
+  if (row.rostered) return ['Rostered', ...who].filter(Boolean).join(' · ');
+  if (row.plannedDate) return [`Planned ${formatDate(row.plannedDate)}`, row.assignedToName].filter(Boolean).join(' · ');
+  return row.isCheck ? 'Not yet rostered' : '';
+}
+
 function ComingUpPanel({ data, navigate }) {
   const [filter, setFilter] = useState('all');
   const shown = data.filter((row) => (
@@ -123,55 +157,42 @@ function ComingUpPanel({ data, navigate }) {
     || (filter === 'open' && row.isCheck && !row.rostered && !row.issued)
   ));
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '0.25rem' }}>
-        <h3 style={{ margin: 0 }}>Coming Up <span style={{ fontWeight: 400, fontSize: 13, color: 'var(--text-secondary)' }}>· next 45 days ({data.length})</span></h3>
-        <span
-          style={{ fontSize: 12, color: 'var(--text-accent)', cursor: 'pointer' }}
-          onClick={() => navigate('/planning')}
-        >View full planning calendar</span>
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 11, margin: '0 0 0.4rem', color: 'var(--text-secondary)' }}>
-        {[['Overdue / within 10 days', CARD_STYLES.red], ['11-30 days', CARD_STYLES.amber], ['31-45 days', YELLOW], ['Rostered', CARD_STYLES.green], ['Check form issued', CARD_STYLES.blue], ['Completed', TEAL]].map(([text, style]) => (
-          <span key={text}><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, marginRight: 4, border: '0.5px solid #0003', background: style.background }} />{text}</span>
-        ))}
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 0.5rem' }}>
-        {COMING_UP_FILTERS.map((f) => (
-          <button key={f.key} type="button" className={filter === f.key ? 'primary' : ''} style={{ fontSize: 12, padding: '3px 10px' }} onClick={() => setFilter(f.key)}>{f.label}</button>
-        ))}
+    <Panel title="Coming Up" note={`next 45 days (${data.length})`} action="Planning calendar" onAction={() => navigate('/planning')}>
+      <div className="panel-tools">
+        <div className="filter-row">
+          {COMING_UP_FILTERS.map((f) => (
+            <button key={f.key} type="button" className={filter === f.key ? 'active' : ''} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>{f.label}</button>
+          ))}
+        </div>
+        <div className="legend">
+          {[['Overdue / 10 days', CARD_STYLES.red], ['11-30 days', CARD_STYLES.amber], ['31-45 days', YELLOW], ['Rostered', CARD_STYLES.green], ['Form issued', CARD_STYLES.blue], ['Completed', TEAL]].map(([text, style]) => (
+            <span key={text}><i style={{ background: style.background }} />{text}</span>
+          ))}
+        </div>
       </div>
       {shown.length === 0 && (
-        <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
-          {data.length === 0 ? 'Nothing is due in the next 45 days.' : 'Nothing in this list.'}
-        </div>
+        <div className="panel-empty">{data.length === 0 ? 'Nothing is due in the next 45 days.' : 'Nothing in this list.'}</div>
       )}
-      <div style={{ maxHeight: 560, overflowY: 'auto' }}>
-        {shown.map((row) => (
-          <div key={row.key} className="card row" onClick={() => navigate(row.linkTo)} style={comingUpStyle(row)}>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 500 }}>{row.label} · {row.crewMemberName}</div>
-              <div style={{ fontSize: 12 }}>
-                {dueText(row)} · {row.fleets.map(formatFleet).join(', ')}
+      <div className="tint-list">
+        {shown.map((row) => {
+          const pill = daysPill(row);
+          const state = stateText(row);
+          return (
+            <div key={row.key} className="tint-row" onClick={() => navigate(row.linkTo)} style={comingUpStyle(row)}>
+              <div className="list-main">
+                <div className="list-title">{row.crewMemberName}</div>
+                <div className="list-sub">{row.label}</div>
+                <div className="list-sub">{dueText(row)} · {row.fleets.map(formatFleet).join(', ')}</div>
+              </div>
+              <div className="tint-side">
+                {pill && <span className="pill" style={pill.style}>{pill.text}</span>}
+                {state && <span className="list-sub">{state}</span>}
               </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-              {daysPill(row) && <Badge style={{ ...daysPill(row).style, fontSize: 13, fontWeight: 700, padding: '3px 12px' }}>{daysPill(row).text}</Badge>}
-              {row.refresherDone && <Badge style={{ background: '#fff8', color: 'inherit' }}>Completed - follows the line check</Badge>}
-              {row.issued && <Badge style={{ background: '#fff8', color: 'inherit' }}>Check form issued</Badge>}
-              {row.rostered && <Badge style={{ background: '#fff8', color: 'inherit' }}>Rostered</Badge>}
-              {!row.issued && !row.rostered && row.plannedDate && <Badge style={{ background: '#fff8', color: 'inherit' }}>Planned {formatDate(row.plannedDate)}</Badge>}
-              {row.isCheck && !row.issued && !row.rostered && !row.plannedDate && <Badge style={{ background: '#fff8', color: 'inherit' }}>Not yet rostered</Badge>}
-              {(row.issued || row.rostered || row.plannedDate) && (row.assignedToName || row.formDate) && (
-                <div style={{ fontSize: 12 }}>
-                  {[row.assignedToName, row.issued && row.formDate ? formatDate(row.formDate) : null].filter(Boolean).join(' · ')}
-                </div>
-              )}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
-    </div>
+    </Panel>
   );
 }
 
@@ -179,24 +200,23 @@ const BAR_COLOR = (percent) => (percent >= 80 ? '#2f9e44' : percent >= 50 ? '#e8
 
 function FleetSnapshotPanel({ data, navigate }) {
   return (
-    <div>
-      <h3 style={{ margin: '0 0 0.5rem' }}>Fleet Currency Snapshot</h3>
+    <Panel title="Fleet Currency">
       {data.map((f) => (
-        <div key={f.fleet} className="card" style={{ cursor: 'pointer' }} onClick={() => navigate(`/currency?fleet=${f.fleet}`)}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
-            <span style={{ fontWeight: 500 }}>{formatFleet(f.fleet)}</span>
-            <span style={{ color: 'var(--text-secondary)' }}>
-              {f.total ? `${f.current}/${f.total} current (${f.percent}%)` : 'No crew tracked'}
-            </span>
-          </div>
-          {f.total > 0 && (
-            <div style={{ height: 6, borderRadius: 3, background: 'var(--border)', overflow: 'hidden' }}>
-              <div style={{ height: '100%', width: `${f.percent}%`, background: BAR_COLOR(f.percent) }} />
+        <div key={f.fleet} className="list-row" onClick={() => navigate(`/currency?fleet=${f.fleet}`)}>
+          <div className="list-main">
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 5 }}>
+              <span className="list-title">{formatFleet(f.fleet)}</span>
+              <span className="list-sub">{f.total ? `${f.current}/${f.total} current (${f.percent}%)` : 'No crew tracked'}</span>
             </div>
-          )}
+            {f.total > 0 && (
+              <div style={{ height: 6, borderRadius: 3, background: 'var(--border)', overflow: 'hidden' }}>
+                <div style={{ height: '100%', width: `${f.percent}%`, background: BAR_COLOR(f.percent) }} />
+              </div>
+            )}
+          </div>
         </div>
       ))}
-    </div>
+    </Panel>
   );
 }
 
@@ -206,31 +226,30 @@ function FleetSnapshotPanel({ data, navigate }) {
 // onboarding-only list this used to be.
 function TraineeProgressPanel({ data, navigate }) {
   return (
-    <div>
-      <h3 style={{ margin: '0 0 0.5rem' }}>In Training</h3>
-      {data.length === 0 && (
-        <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Nobody currently in training.</div>
-      )}
-      {data.map((t) => (
-        <div key={t.id} className="card row" onClick={() => navigate(t.linkTo)}>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 500 }}>{t.name}</div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              {formatFleet(t.fleet)} · {t.isUpgrade
-                ? `${t.variantLabel} — in progress`
-                : t.type === 'PILOT'
-                  ? `Phase ${t.phase} · ${t.groundSchoolTotal ? `${t.groundSchoolComplete}/${t.groundSchoolTotal} ground school` : 'No ground school items'}`
-                  : `${t.flightCount} flight${t.flightCount === 1 ? '' : 's'} · ${t.loftTotal ? `${t.loftComplete}/${t.loftTotal} LOFT sign-offs` : 'No sign-off items'}`}
+    <Panel title="In Training" note={data.length ? String(data.length) : null}>
+      {data.length === 0 && <div className="panel-empty">Nobody currently in training.</div>}
+      <ShortList
+        items={data}
+        limit={8}
+        render={(t) => (
+          <div key={t.id} className="list-row" onClick={() => navigate(t.linkTo)}>
+            <div className="list-main">
+              <div className="list-title">{t.name}</div>
+              <div className="list-sub">
+                {formatFleet(t.fleet)} · {t.isUpgrade
+                  ? `${t.variantLabel} — in progress`
+                  : t.type === 'PILOT'
+                    ? `Phase ${t.phase} · ${t.groundSchoolTotal ? `${t.groundSchoolComplete}/${t.groundSchoolTotal} ground school` : 'No ground school items'}`
+                    : `${t.flightCount} flight${t.flightCount === 1 ? '' : 's'} · ${t.loftTotal ? `${t.loftComplete}/${t.loftTotal} LOFT sign-offs` : 'No sign-off items'}`}
+              </div>
             </div>
+            {t.stalled && (
+              <span className="badge warn">No activity {t.lastActivity ? `since ${formatDate(t.lastActivity)}` : 'yet'}</span>
+            )}
           </div>
-          {t.stalled && (
-            <span className="badge warn" style={{ fontSize: 11 }}>
-              No activity {t.lastActivity ? `since ${formatDate(t.lastActivity)}` : 'yet'}
-            </span>
-          )}
-        </div>
-      ))}
-    </div>
+        )}
+      />
+    </Panel>
   );
 }
 
@@ -245,26 +264,22 @@ function timeAgo(iso) {
 
 function RecentActivityPanel({ data, navigate }) {
   return (
-    <div>
-      <h3 style={{ margin: '0 0 0.5rem' }}>Recent Activity</h3>
-      {data.length === 0 && (
-        <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Nothing has happened yet.</div>
-      )}
-      {data.map((a) => (
-        <div
-          key={a.id}
-          className="card row"
-          style={{ cursor: a.linkTo ? 'pointer' : 'default' }}
-          onClick={() => a.linkTo && navigate(a.linkTo)}
-        >
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 13 }}>{a.description}</div>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{a.actorName}</div>
+    <Panel title="Recent Activity">
+      {data.length === 0 && <div className="panel-empty">Nothing has happened yet.</div>}
+      <ShortList
+        items={data}
+        limit={6}
+        render={(a) => (
+          <div key={a.id} className="list-row" style={{ cursor: a.linkTo ? 'pointer' : 'default' }} onClick={() => a.linkTo && navigate(a.linkTo)}>
+            <div className="list-main">
+              <div style={{ fontSize: 13 }}>{a.description}</div>
+              <div className="list-sub">{a.actorName}</div>
+            </div>
+            <div className="list-sub" title={formatDate(a.timestamp)}>{timeAgo(a.timestamp)}</div>
           </div>
-          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }} title={formatDate(a.timestamp)}>{timeAgo(a.timestamp)}</div>
-        </div>
-      ))}
-    </div>
+        )}
+      />
+    </Panel>
   );
 }
 
@@ -292,12 +307,12 @@ export function Dashboard() {
           <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{formatUserRole(user.role)} · {formatDate(new Date().toISOString())}</div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={() => navigate('/checks')}>Add Check</button>
-          <button onClick={() => navigate('/planning')}>Go to Planning</button>
+          <button className="btn primary" onClick={() => navigate('/checks')}>Add Check</button>
+          <button className="btn" onClick={() => navigate('/planning')}>Go to Planning</button>
         </div>
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: '1.5rem' }}>
+      <div className="stat-grid">
         <SummaryCard label="Overdue" value={summary.overdue} color="red" onClick={() => navigate('/currency?filter=overdue')} />
         {/* summary.dueSoon combines all three graduated advance-warning bands
             (important/due_soon/approaching - see dashboard.js), so it can't
@@ -311,24 +326,18 @@ export function Dashboard() {
         <SummaryCard label="Crew Current" value={`${summary.crewCurrentPercent}%`} color="green" onClick={() => navigate('/currency?filter=ok')} />
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.5rem' }}>
-        <div style={{ flex: '1 1 420px', minWidth: 320 }}>
+      <div className="home-columns">
+        <div>
           <NeedsAttentionPanel data={data.needsAttention} total={data.needsAttentionTotal} navigate={navigate} />
-          <div style={{ marginTop: '1.5rem' }}>
-            <ComingUpPanel data={data.comingUp} navigate={navigate} />
-          </div>
+          <ComingUpPanel data={data.comingUp} navigate={navigate} />
         </div>
-        <div style={{ flex: '1 1 420px', minWidth: 320 }}>
+        <div>
           <TraineeProgressPanel data={data.traineeProgress} navigate={navigate} />
-          <div style={{ marginTop: '1.5rem' }}>
-            <FleetSnapshotPanel data={data.fleetSnapshot} navigate={navigate} />
-          </div>
+          <FleetSnapshotPanel data={data.fleetSnapshot} navigate={navigate} />
         </div>
       </div>
 
-      <div style={{ marginTop: '1.5rem' }}>
-        <RecentActivityPanel data={data.recentActivity} navigate={navigate} />
-      </div>
+      <RecentActivityPanel data={data.recentActivity} navigate={navigate} />
     </div>
   );
 }

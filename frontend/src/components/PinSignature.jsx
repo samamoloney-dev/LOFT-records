@@ -84,8 +84,8 @@ export function PinSignature({ label, personType, personId, signedName, signedAt
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
           <span>Signed by {signedName}{signedAt ? ` · ${formatDate(signedAt)}` : ''}</span>
           <div style={{ display: 'flex', gap: 6 }}>
-            {canResetPin && <button type="button" onClick={resetPin}>Reset PIN</button>}
-            {!disabled && <button type="button" onClick={() => onSigned(null, null)}>Clear</button>}
+            {canResetPin && <button type="button" className="btn quiet" onClick={resetPin}>Reset PIN</button>}
+            {!disabled && <button type="button" className="btn" onClick={() => onSigned(null, null)}>Clear</button>}
           </div>
         </div>
         {resetNotice && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>{resetNotice}</div>}
@@ -99,8 +99,8 @@ export function PinSignature({ label, personType, personId, signedName, signedAt
       <label>{label}</label>
       {mode === 'idle' && (
         <div style={{ display: 'flex', gap: 6 }}>
-          <button type="button" disabled={disabled} onClick={startSign}>Sign</button>
-          {canResetPin && <button type="button" onClick={resetPin}>Reset PIN</button>}
+          <button type="button" className="btn primary" disabled={disabled} onClick={startSign}>Sign</button>
+          {canResetPin && <button type="button" className="btn quiet" onClick={resetPin}>Reset PIN</button>}
         </div>
       )}
       {resetNotice && mode === 'idle' && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>{resetNotice}</div>}
@@ -115,8 +115,8 @@ export function PinSignature({ label, personType, personId, signedName, signedAt
             type="password" inputMode="numeric" maxLength={4} placeholder="Confirm PIN" style={{ width: 130 }}
             value={confirmPin} onChange={(e) => setConfirmPin(digits(e.target.value))} required
           />
-          <button type="submit" className="primary">Set PIN &amp; sign</button>
-          <button type="button" onClick={reset}>Cancel</button>
+          <button type="submit" className="btn primary">Set PIN &amp; sign</button>
+          <button type="button" className="btn" onClick={reset}>Cancel</button>
         </form>
       )}
       {mode === 'verify' && (
@@ -125,8 +125,8 @@ export function PinSignature({ label, personType, personId, signedName, signedAt
             type="password" inputMode="numeric" maxLength={4} placeholder="Enter PIN" style={{ width: 130 }}
             value={pin} onChange={(e) => setPin(digits(e.target.value))} required autoFocus
           />
-          <button type="submit" className="primary">Sign</button>
-          <button type="button" onClick={reset}>Cancel</button>
+          <button type="submit" className="btn primary">Sign</button>
+          <button type="button" className="btn" onClick={reset}>Cancel</button>
         </form>
       )}
       {error && <div className="error-text">{error}</div>}

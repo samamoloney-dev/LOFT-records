@@ -155,8 +155,13 @@ describe('Refresher Training', () => {
     const { agent } = await hotcAgent();
     const crewId = await createPilot({ anchor: from(from(today, -1, 'YEARS'), 10) });
     const typeId = await course('Refresher Training');
+    // The form can only be booked once Refresher is done; its date is wound back
+    // before the check is passed, as when the Refresher was recorded for an older cycle.
+    await setDates(crewId, typeId, from(today, -5), from(today, 10));
+    const made = await agent.post('/api/checks').send({ checkType: 'PILOT_LINE_CHECK', appliesTo: 'PILOT', crewMemberId: crewId, details: { date: today } });
+    expect(made.status).toBe(201);
     await setDates(crewId, typeId, from(today, -400), from(today, 10));
-    await passLineCheck(agent, crewId);
+    expect((await agent.patch(`/api/checks/${made.body.id}`).send({ result: 'PASS', completedAt: today })).status).toBe(200);
     expect((await saved(crewId, typeId)).due).toBe(from(today, 10));
   });
 });

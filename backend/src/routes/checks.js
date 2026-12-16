@@ -13,7 +13,7 @@ const { isPlausibleDate, isFutureDate } = require('../lib/dates');
 const { EP_FAMILY_CHECK_TYPES, hasEpApproval, epAssigneeError } = require('../lib/epApproval');
 const { localDateString } = require('../lib/currency');
 const { fileAutomaticCertificate, CERTIFICATE_RULES } = require('../lib/autoCertificate');
-const { moveRefresherWithLineCheck, fsRecurrentDue, recordFsRecurrent, fsRecurrentOffer } = require('../lib/linkedExpiry');
+const { refresherBlocksLineCheck, moveRefresherWithLineCheck, fsRecurrentDue, recordFsRecurrent, fsRecurrentOffer } = require('../lib/linkedExpiry');
 
 const router = express.Router();
 
@@ -652,6 +652,11 @@ router.post('/', async (req, res) => {
 
   if (parsed.data.crewMemberId && await isCrewMemberArchived(parsed.data.crewMemberId)) {
     return res.status(403).json({ error: 'This crew member is archived - their records cannot be edited' });
+  }
+  // A line check cannot be booked until Refresher Training is completed.
+  if (parsed.data.checkType === 'PILOT_LINE_CHECK' && parsed.data.crewMemberId) {
+    const blocked = await refresherBlocksLineCheck(parsed.data.crewMemberId);
+    if (blocked) return res.status(400).json({ error: blocked });
   }
   // Captain in Training is only ever offered for a candidate already on the
   // Captain track - either an already-qualified First Officer an admin has

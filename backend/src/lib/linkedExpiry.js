@@ -56,6 +56,41 @@ async function moveRefresherWithLineCheck(check, actingUser) {
   });
 }
 
+// Refresher Training has to be completed before a line check is booked. It
+// counts as done for the coming line check when it was completed after the
+// previous one (or, with none yet, at all). Returns the message to show when it
+// has not been, or null when it is done or does not apply to this pilot.
+async function refresherBlocksLineCheck(crewMemberId) {
+  const { rows } = await pool.query(
+    `SELECT cm.type, cm.fleets, to_char(cm.line_check_anchor_date, 'YYYY-MM-DD') AS anchor,
+            ct.id AS type_id, ct.applies_to, ct.fleets AS type_fleets, ct.staff_roles,
+            COALESCE(cc.na, false) AS na, to_char(cc.completed_date, 'YYYY-MM-DD') AS completed
+     FROM crew_members cm
+     LEFT JOIN competency_types ct ON ct.name = $2 AND ct.archived = false
+     LEFT JOIN crew_competencies cc ON cc.competency_type_id = ct.id AND cc.crew_member_id = cm.id
+     WHERE cm.id = $1
+     ORDER BY ct.syllabus_id NULLS FIRST LIMIT 1`,
+    [crewMemberId, REFRESHER],
+  );
+  const r = rows[0];
+  if (!r || r.type !== 'PILOT' || !r.type_id || r.na) return null;
+  if (r.applies_to && r.applies_to !== 'PILOT') return null;
+  if (r.staff_roles && r.staff_roles.length) return null;
+  const fleets = Array.isArray(r.fleets) ? r.fleets : String(r.fleets || '').replace(/[{}]/g, '').split(',').filter(Boolean);
+  const typeFleets = Array.isArray(r.type_fleets) ? r.type_fleets : String(r.type_fleets || '').replace(/[{}]/g, '').split(',').filter(Boolean);
+  if (typeFleets.length && !typeFleets.some((f) => fleets.includes(f))) return null;
+
+  const { rows: last } = await pool.query(
+    `SELECT completed_at FROM checks
+     WHERE crew_member_id = $1 AND check_type = 'PILOT_LINE_CHECK' AND completed_at IS NOT NULL AND result = 'PASS' AND archived = false
+     ORDER BY completed_at DESC LIMIT 1`,
+    [crewMemberId],
+  );
+  const previous = last[0] ? localDateString(new Date(last[0].completed_at)) : r.anchor;
+  if (r.completed && (!previous || r.completed > previous)) return null;
+  return 'Refresher Training must be completed before a line check can be booked';
+}
+
 async function fsRecurrentType() {
   const { rows } = await pool.query(
     `SELECT * FROM competency_types WHERE lower(btrim(name)) = ANY($1) AND archived = false
@@ -124,4 +159,4 @@ async function fsRecurrentOffer(crewMemberId, session) {
   return { offer: !due || next > due, dueDate: due };
 }
 
-module.exports = { moveRefresherWithLineCheck, fsRecurrentDue, recordFsRecurrent, fsRecurrentOffer };
+module.exports = { refresherBlocksLineCheck, moveRefresherWithLineCheck, fsRecurrentDue, recordFsRecurrent, fsRecurrentOffer };

@@ -7,6 +7,7 @@ const { ADMIN_ROLES, requireRole, isCaOnlyRole } = require('../middleware/roles'
 const { logAction } = require('../lib/audit');
 const { saveFile, loadFileData, storeInline, resolveInline, isPointer, pointerKey } = require('../lib/fileStore');
 const { resolveAssignee } = require('../lib/assignee');
+const { refresherBlocksLineCheck } = require('../lib/linkedExpiry');
 const { nextDueRolling, pilotLineCheckDue, statusFor, competencyStatus, addDays, addMonths, localDateString, nextChainDeadline } = require('../lib/currency');
 const { createCheckRecord } = require('./checks');
 const { fleetOrderError, baseFleet, normaliseCrewFleets } = require('../lib/fleetOrder');
@@ -700,7 +701,12 @@ async function itemsFor(member, currency, inLoft) {
       // it isn't due until well after their first Line Check, regardless of
       // whether they were specifically flagged new_hire_pilot.
       const suppressed = c.name === 'Refresher Training' && !c.completed_date && (newHireGrace || inLoft);
+      // Refresher done for the coming line check: completed after the last one.
+      const lastLineCheck = currency.lineCheck?.completedDate;
+      const refresherDone = c.name === 'Refresher Training' && member.type === 'PILOT' && !!c.completed_date
+        && (!lastLineCheck || localDateString(new Date(c.completed_date)) > localDateString(new Date(lastLineCheck)));
       return {
+        refresherDone,
         label: c.name,
         status: suppressed ? 'in_training' : competencyStatus(dueDate),
         dueDate,
@@ -1449,6 +1455,12 @@ router.put('/:id/planned-checks/:checkKey', async (req, res) => {
   const hasReason = Object.prototype.hasOwnProperty.call(req.body, 'reason');
   const hasRostered = Object.prototype.hasOwnProperty.call(req.body, 'rostered');
 
+  // A line check cannot be booked until Refresher Training is completed.
+  if (req.params.checkKey === 'lineCheck' && ((hasPlannedDate && parsed.data.plannedDate) || (hasRostered && parsed.data.rostered))) {
+    const blocked = await refresherBlocksLineCheck(member.id);
+    if (blocked) return res.status(400).json({ error: blocked });
+  }
+
   // Emergency Procedures, wet drills, Smoke & Fire and F100 Slide can only be
   // planned against staff holding the CASA 121.010 approval.
   if (EP_PLANNED_CHECK_KEYS.includes(req.params.checkKey) && hasAssignedTo && parsed.data.assignedTo) {
@@ -1521,6 +1533,10 @@ router.post('/:id/planned-checks/:checkKey/create-check', blockCaManager, async 
   const planned = rowToCamel(plannedRows[0]);
   if (!planned.plannedDate || !planned.assignedTo) {
     return res.status(400).json({ error: 'A planned date and an assigned examiner are both required' });
+  }
+  if (req.params.checkKey === 'lineCheck') {
+    const blocked = await refresherBlocksLineCheck(member.id);
+    if (blocked) return res.status(400).json({ error: blocked });
   }
   if (EP_PLANNED_CHECK_KEYS.includes(req.params.checkKey)) {
     const assigneeError = await epAssigneeError(planned.assignedTo);

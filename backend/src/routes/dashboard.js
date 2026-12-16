@@ -486,6 +486,8 @@ router.get('/summary', async (req, res) => {
         isCheck: i.rostered !== undefined,
         rostered: !!i.rostered,
         issued: !!i.issued,
+        // Refresher Training already done for the coming line check.
+        refresherDone: !!i.refresherDone,
         plannedDate: day(i.plannedDate),
         assignedToName: (form && form.assignedToName) || i.plannedAssignedToName || null,
         formDate: (form && form.date) || null,

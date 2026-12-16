@@ -83,7 +83,9 @@ function Badge({ style, children }) {
 // then blue once the check form is issued, green once rostered. Rows stay in
 // date order either way.
 const YELLOW = { background: '#fcf7c8', color: '#6b5d00' };
+const TEAL = { background: '#d6f1ec', color: '#0f5b52' };
 function comingUpStyle(row) {
+  if (row.refresherDone) return TEAL;
   if (row.issued) return CARD_STYLES.blue;
   if (row.rostered) return CARD_STYLES.green;
   if (row.status === 'overdue' || row.status === 'important') return CARD_STYLES.red;
@@ -130,7 +132,7 @@ function ComingUpPanel({ data, navigate }) {
         >View full planning calendar</span>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 11, margin: '0 0 0.4rem', color: 'var(--text-secondary)' }}>
-        {[['Overdue / within 10 days', CARD_STYLES.red], ['11-30 days', CARD_STYLES.amber], ['31-45 days', YELLOW], ['Rostered', CARD_STYLES.green], ['Check form issued', CARD_STYLES.blue]].map(([text, style]) => (
+        {[['Overdue / within 10 days', CARD_STYLES.red], ['11-30 days', CARD_STYLES.amber], ['31-45 days', YELLOW], ['Rostered', CARD_STYLES.green], ['Check form issued', CARD_STYLES.blue], ['Completed', TEAL]].map(([text, style]) => (
           <span key={text}><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, marginRight: 4, border: '0.5px solid #0003', background: style.background }} />{text}</span>
         ))}
       </div>
@@ -155,6 +157,7 @@ function ComingUpPanel({ data, navigate }) {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
               {daysPill(row) && <Badge style={{ ...daysPill(row).style, fontSize: 13, fontWeight: 700, padding: '3px 12px' }}>{daysPill(row).text}</Badge>}
+              {row.refresherDone && <Badge style={{ background: '#fff8', color: 'inherit' }}>Completed - follows the line check</Badge>}
               {row.issued && <Badge style={{ background: '#fff8', color: 'inherit' }}>Check form issued</Badge>}
               {row.rostered && <Badge style={{ background: '#fff8', color: 'inherit' }}>Rostered</Badge>}
               {!row.issued && !row.rostered && row.plannedDate && <Badge style={{ background: '#fff8', color: 'inherit' }}>Planned {formatDate(row.plannedDate)}</Badge>}

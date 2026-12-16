@@ -1,6 +1,6 @@
 {
   "name": "Flight Standards System",
-  "short_name": "Skippers FS",
+  "short_name": "FSS",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

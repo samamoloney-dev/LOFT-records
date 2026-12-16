@@ -51,10 +51,14 @@ async function loadCaRecord(trainee) {
     pool.query('SELECT * FROM ca_required_flights WHERE trainee_id = $1 ORDER BY completed_date ASC', [trainee.id]),
     pool.query(
       `SELECT si.id, si.description, si.notes, si.required,
-              sp.result, sp.comment, sp.completed_at, sp.signed_off_by AS signed_off_by_id, sp.signed_off_by_name
+              -- a tick from before the results were recorded counts as satisfactory
+              COALESCE(sp.result, CASE WHEN sp.completed_at IS NOT NULL THEN 'SATISFACTORY' END) AS result,
+              sp.comment, sp.completed_at, sp.signed_off_by AS signed_off_by_id, sp.signed_off_by_name
        FROM syllabus_items si
        LEFT JOIN syllabus_progress sp ON sp.syllabus_item_id = si.id AND sp.trainee_id = $1
        WHERE si.fleet = $2 AND si.syllabus_id IS NOT DISTINCT FROM $3 AND si.section = 'DISCUSSION'
+         -- a line since replaced stays only on a record that answered it
+         AND (NOT si.retired OR sp.completed_at IS NOT NULL)
        ORDER BY si.sort_order ASC NULLS LAST, si.description ASC`,
       [trainee.id, trainee.fleet, trainee.syllabusId],
     ),

@@ -47,6 +47,30 @@ describe('cabin attendant line training record', () => {
     expect([fokker.minFlights, fokker.headings.length, fokker.requiredFlights.length]).toEqual([6, 9, 0]);
   });
 
+  it('keeps a replaced line only on the record that ticked it', async () => {
+    const { agent, user } = await signedIn('HOTC', 'hotc@test.local');
+    const before = await caTrainee('CA_FOKKER_100');
+    const after = await caTrainee('CA_FOKKER_100');
+    const { rows } = await pool.query(
+      `INSERT INTO syllabus_items (fleet, role_scope, phase, category, section, description)
+       VALUES ('CA_FOKKER_100', 'BOTH', 1, 'Doors & Exits', 'DISCUSSION', 'Old wording') RETURNING id`,
+    );
+    await pool.query(
+      `INSERT INTO syllabus_progress (trainee_id, syllabus_item_id, completed_at, signed_off_by, signed_off_by_name)
+       VALUES ($1, $2, now(), $3, $4)`,
+      [before.id, rows[0].id, user.id, user.name],
+    );
+    const retire = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'db', 'migrations', '0145_retire_old_ca_training_items.sql'), 'utf8');
+    await pool.query(retire.slice(retire.indexOf('UPDATE syllabus_items')));
+
+    const kept = (await agent.get(`/api/ca-training/trainee/${before.id}`)).body.discussion;
+    expect(kept).toHaveLength(43);
+    expect(kept[42]).toMatchObject({ description: 'Old wording', result: 'SATISFACTORY' });
+    expect((await agent.get(`/api/ca-training/trainee/${after.id}`)).body.discussion).toHaveLength(42);
+    expect((await agent.get(`/api/syllabus/trainee/${after.id}`)).body).toHaveLength(42);
+    expect((await agent.get('/api/syllabus/items')).body.some((i) => i.description === 'Old wording')).toBe(false);
+  });
+
   it('lists ground school in the order of the paper record, not alphabetically', async () => {
     const earlier = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'db', 'migrations', '0091_ca_ground_school.sql'), 'utf8');
     await pool.query(earlier.slice(earlier.indexOf('DO $$')));

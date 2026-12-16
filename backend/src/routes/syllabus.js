@@ -44,7 +44,7 @@ function roleScopeFor(traineeRole) {
 // bucket (syllabus_id IS NULL).
 router.get('/items', requireRole(...ADMIN_ROLES, 'CA_MANAGER'), async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT * FROM syllabus_items WHERE syllabus_id IS NOT DISTINCT FROM $1 ORDER BY fleet ASC, section ASC, category ASC, phase ASC, sort_order ASC NULLS LAST, description ASC',
+    'SELECT * FROM syllabus_items WHERE syllabus_id IS NOT DISTINCT FROM $1 AND NOT retired ORDER BY fleet ASC, section ASC, category ASC, phase ASC, sort_order ASC NULLS LAST, description ASC',
     [req.query.syllabusId || null],
   );
   const items = rows.map(rowToCamel);
@@ -226,7 +226,7 @@ router.get('/flight/:flightId', async (req, res) => {
   const { rows: itemRows } = await pool.query(
     `SELECT * FROM syllabus_items
      WHERE fleet = $1 AND syllabus_id IS NOT DISTINCT FROM $2 AND section = 'SYLLABUS' AND (role_scope = 'BOTH' OR role_scope = $3)
-       AND ($4::int IS NULL OR phase = $4)
+       AND ($4::int IS NULL OR phase = $4) AND NOT retired
      ORDER BY category ASC, description ASC`,
     [trainee.fleet, trainee.syllabusId, scope, isPilot ? trainee.phase : null],
   );
@@ -314,8 +314,9 @@ router.get('/trainee/:traineeId', async (req, res) => {
   const { rows: itemRows } = await pool.query(
     `SELECT * FROM syllabus_items
      WHERE fleet = $1 AND syllabus_id IS NOT DISTINCT FROM $2 AND (role_scope = 'BOTH' OR role_scope = $3)
-     ORDER BY section ASC, category ASC, phase ASC, description ASC`,
-    [trainee.fleet, trainee.syllabusId, scope],
+       AND (NOT retired OR EXISTS (SELECT 1 FROM syllabus_progress p WHERE p.syllabus_item_id = syllabus_items.id AND p.trainee_id = $4))
+     ORDER BY section ASC, category ASC, phase ASC, sort_order ASC NULLS LAST, description ASC`,
+    [trainee.fleet, trainee.syllabusId, scope, trainee.id],
   );
 
   const { rows: progressRows } = await pool.query(

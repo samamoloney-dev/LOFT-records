@@ -20,11 +20,10 @@ const PERIOD_ERROR = 'Give both a number and days, months or years - and a usual
 const periodProblem = (err) => err.code === '23514' && /_valid_pair$/.test(err.constraint || '');
 
 const FLEET_VALUES = ['DASH_8', 'FOKKER_100', 'METRO_23', 'CA_DASH_8', 'CA_FOKKER_100'];
-// Further scopes a Pilots-only competency to pilots who are also linked to
-// a staff account holding one of these specific roles (see
-// 0077_competency_type_staff_roles.sql) - null/empty applies to every
-// pilot, same as today.
-const STAFF_ROLE_VALUES = ['EXAMINER', 'CC', 'TRAINING_CAPTAIN', 'CA_TRAINER', 'CA_CHECKER', 'CA_MANAGER', 'HOTC', 'HOFO', 'ALTERNATE'];
+// Further scopes a competency to crew who are also linked to a staff account
+// holding one of these specific roles (see 0077_competency_type_staff_roles.sql)
+// - null/empty applies to every crew member it otherwise would.
+const STAFF_ROLE_VALUES = ['EXAMINER', 'CC', 'TRAINING_CAPTAIN', 'SIMULATOR_ONLY', 'CA_TRAINER', 'CA_CHECKER', 'CA_MANAGER', 'GROUND_INSTRUCTOR', 'HOTC', 'HOFO', 'ALTERNATE'];
 
 // node-postgres doesn't decode arrays of custom enum types (fleet[]) on
 // its own - see db/serialize.js's parsePgArray - so fleets needs parsing
@@ -68,8 +67,8 @@ const createSchema = z.object({
   // appliesTo being null applies to every trainee type. Both can combine
   // (e.g. Fokker 100 AND pilot-only).
   fleets: z.array(z.enum(FLEET_VALUES)).nullable().optional(),
-  // Narrower still, and only meaningful alongside appliesTo: 'PILOT' - only
-  // pilots also linked to a staff account holding one of these roles.
+  // Narrower still - only crew also linked to a staff account holding one of
+  // these roles.
   staffRoles: z.array(z.enum(STAFF_ROLE_VALUES)).nullable().optional(),
   syllabusId: z.string().uuid().nullable().optional(),
   // The rostering system's 7-character join key for this competency (the

@@ -1132,12 +1132,11 @@ function CheckFormItemsSection() {
 // shared, extensible catalog.
 const APPLIES_TO_LABELS = { PILOT: 'Pilots only', CABIN_ATTENDANT: 'Cabin attendants only' };
 
-// Further scopes a Pilots-only competency to pilots who are also linked to
-// a staff account holding one of these roles (e.g. a competency only
-// Examiners need) - see 0077_competency_type_staff_roles.sql. Only
-// meaningful when appliesTo is 'PILOT'; leaving none ticked applies to
-// every pilot, same as before this option existed.
-const STAFF_ROLE_VALUES = ['EXAMINER', 'CC', 'TRAINING_CAPTAIN', 'CA_TRAINER', 'CA_CHECKER', 'CA_MANAGER', 'HOTC', 'HOFO', 'ALTERNATE'];
+// Further scopes a competency to crew who are also linked to a staff account
+// holding one of these roles (e.g. a competency only Examiners need) - see
+// 0077_competency_type_staff_roles.sql. Leaving none ticked applies to every
+// crew member it otherwise would.
+const STAFF_ROLE_VALUES = ['EXAMINER', 'CC', 'TRAINING_CAPTAIN', 'SIMULATOR_ONLY', 'CA_TRAINER', 'CA_CHECKER', 'CA_MANAGER', 'GROUND_INSTRUCTOR', 'HOTC', 'HOFO', 'ALTERNATE'];
 
 function StaffRolePicker({ value, onChange }) {
   function toggle(r) {

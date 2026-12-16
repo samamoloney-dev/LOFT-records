@@ -69,11 +69,11 @@ function ResetPasswordButton({ userId, userName }) {
   }
 
   if (!open) {
-    return <button onClick={toggle}>Reset password</button>;
+    return <button className="btn" onClick={toggle}>Reset password</button>;
   }
 
   return (
-    <form onSubmit={submit} className="card" style={{ marginTop: 8 }}>
+    <form onSubmit={submit} className="card" style={{ flexBasis: '100%', margin: '8px 0 0' }}>
       <div className="grid2">
         <div className="field"><label>New password</label><input type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} /></div>
         <div className="field"><label>Confirm new password</label><input type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required minLength={8} /></div>
@@ -81,8 +81,8 @@ function ResetPasswordButton({ userId, userName }) {
       {error && <div className="error-text">{error}</div>}
       {notice && <div style={{ fontSize: 12, color: 'var(--text-success)' }}>{notice}</div>}
       <div style={{ display: 'flex', gap: 8 }}>
-        <button type="submit" className="primary">Set new password</button>
-        <button type="button" onClick={toggle}>Cancel</button>
+        <button type="submit" className="btn primary">Set new password</button>
+        <button type="button" className="btn" onClick={toggle}>Cancel</button>
       </div>
     </form>
   );
@@ -176,6 +176,11 @@ function FleetAccessPicker({ value, onChange, multi, disabled, options = FLEET_V
   );
 }
 
+function fleetText(u) {
+  if (ADMIN_ROLES.includes(u.role) && !MULTI_FLEET_ROLES.includes(u.role)) return 'Fleets: all';
+  return `Fleets: ${(u.fleets || []).length ? u.fleets.map(formatFleet).join(', ') : 'none'}`;
+}
+
 // A staff member's own page - their profile summary plus the actions/forms
 // that used to clutter every row of the flat list (Reset Password, Ground
 // Instructor Check, Personnel (Air) Competency Check), per the operator's
@@ -186,36 +191,32 @@ function StaffProfile({ user: u, canResetPasswords, onEdit, onBack }) {
   return (
     <div>
       <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-        <button onClick={onBack}>← Back</button>
-        <button onClick={onEdit}>Edit</button>
+        <button className="btn" onClick={onBack}>← Back</button>
+        <button className="btn" onClick={onEdit}>Edit details</button>
       </div>
       <div className="card">
-        <div style={{ fontWeight: 500, fontSize: 16 }}>{u.name}</div>
-        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{u.email} · {formatUserRole(u.role)}{u.arn ? ` · ARN ${u.arn}` : ''}</div>
-        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-          {ADMIN_ROLES.includes(u.role) && !MULTI_FLEET_ROLES.includes(u.role)
-            ? 'Fleets: all'
-            : `Fleets: ${(u.fleets || []).length ? u.fleets.map(formatFleet).join(', ') : 'none'}`}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          <div style={{ fontWeight: 600, fontSize: 18 }}>{u.name}</div>
+          <span className="badge course">{formatUserRole(u.role)}</span>
         </div>
-        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{checkAccessText(u)}</div>
-        {u.groundInstructorCheck && (
-          <div style={{ marginTop: 6 }}>
-            <DueBadge label="Ground Instructor Check" info={u.groundInstructorCheck} />
+        <div className="list-sub" style={{ marginTop: 4 }}>{u.email}{u.arn ? ` · ARN ${u.arn}` : ''}</div>
+        <div className="list-sub">{fleetText(u)}</div>
+        <div className="list-sub">{checkAccessText(u)}</div>
+        {(u.groundInstructorCheck || u.personnelAirCompetency) && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, marginTop: 10 }}>
+            {u.groundInstructorCheck && <DueBadge label="Ground Instructor Check" info={u.groundInstructorCheck} />}
+            {u.personnelAirCompetency && <DueBadge label="Personnel (Air) Competency Check" info={u.personnelAirCompetency} />}
           </div>
         )}
-        {u.personnelAirCompetency && (
-          <div style={{ marginTop: 6 }}>
-            <DueBadge label="Personnel (Air) Competency Check" info={u.personnelAirCompetency} />
+        {canResetPasswords && (
+          <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
+            <ResetPasswordButton userId={u.id} userName={u.name} />
           </div>
         )}
       </div>
 
-      {canResetPasswords && (
-        <div className="card">
-          <div style={{ fontWeight: 500, marginBottom: 8 }}>Password</div>
-          <ResetPasswordButton userId={u.id} userName={u.name} />
-        </div>
-      )}
+      {showGic && <GroundInstructorCheckForm userId={u.id} userName={u.name} />}
+      {showPac && <PersonnelCompetencyCheckForm userId={u.id} userName={u.name} />}
       {u.role === 'SIMULATOR_ONLY' && (
         <StaffDocuments
           userId={u.id}
@@ -241,8 +242,6 @@ function StaffProfile({ user: u, canResetPasswords, onEdit, onBack }) {
         title="PMI"
         description="Evidence (JPEG or PDF) of this staff member's PMI, with the date it was completed. Removing a file archives it, so nothing is lost."
       />
-      {showGic && <GroundInstructorCheckForm userId={u.id} userName={u.name} />}
-      {showPac && <PersonnelCompetencyCheckForm userId={u.id} userName={u.name} />}
     </div>
   );
 }
@@ -357,8 +356,8 @@ export function FsStaff() {
   return (
     <div>
       <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-        <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Staff accounts</div>
-        <button onClick={openCreateForm}>{showForm ? 'Cancel' : 'Add staff member'}</button>
+        <div style={{ fontSize: 18, fontWeight: 600 }}>FS Staff <span className="panel-note">· {users.length}</span></div>
+        <button className={showForm ? 'btn' : 'btn primary'} onClick={openCreateForm}>{showForm ? 'Cancel' : 'Add staff member'}</button>
       </div>
 
       {showForm && (
@@ -442,39 +441,37 @@ export function FsStaff() {
               adminRole={isAdminRole}
             />
           </div>
-          <button type="submit" className="primary">{editingId ? 'Save changes' : 'Create'}</button>
+          <button type="submit" className="btn primary">{editingId ? 'Save changes' : 'Create'}</button>
         </form>
       )}
       {error && <div className="error-text">{error}</div>}
 
-      {sortedUsers.map((u) => (
-        <div key={u.id} className="card row" onClick={() => setSelectedUserId(u.id)}>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 500 }}>{u.name}</div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{u.email} · {formatUserRole(u.role)}{u.arn ? ` · ARN ${u.arn}` : ''}</div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-              {ADMIN_ROLES.includes(u.role) && !MULTI_FLEET_ROLES.includes(u.role)
-                ? 'Fleets: all'
-                : `Fleets: ${(u.fleets || []).length ? u.fleets.map(formatFleet).join(', ') : 'none'}`}
+      {sortedUsers.length > 0 && (
+        <section className="panel">
+          {sortedUsers.map((u) => (
+            <div key={u.id} className="list-row staff-row" onClick={() => setSelectedUserId(u.id)}>
+              <div className="list-main">
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                  <span className="list-title">{u.name}</span>
+                  <span className="badge course">{formatUserRole(u.role)}</span>
+                </div>
+                <div className="list-sub">{u.email}{u.arn ? ` · ARN ${u.arn}` : ''}</div>
+                <div className="list-sub">{fleetText(u)} · {checkAccessText(u)}</div>
+                {(u.groundInstructorCheck || u.personnelAirCompetency) && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                    <DueBadge compact label="Ground instructor" info={u.groundInstructorCheck} />
+                    <DueBadge compact label="Air competency" info={u.personnelAirCompetency} />
+                  </div>
+                )}
+              </div>
+              <div className="staff-actions" onClick={(e) => e.stopPropagation()}>
+                <button className="btn quiet" onClick={() => openEditForm(u)}>Edit</button>
+                <button className="btn quiet danger" onClick={() => remove(u.id, u.name)}>Remove</button>
+              </div>
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{checkAccessText(u)}</div>
-            {u.groundInstructorCheck && (
-              <div style={{ marginTop: 6 }}>
-                <DueBadge label="Ground Instructor Check" info={u.groundInstructorCheck} />
-              </div>
-            )}
-            {u.personnelAirCompetency && (
-              <div style={{ marginTop: 6 }}>
-                <DueBadge label="Personnel (Air) Competency Check" info={u.personnelAirCompetency} />
-              </div>
-            )}
-          </div>
-          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
-            <button onClick={() => openEditForm(u)}>Edit</button>
-            <button className="danger" onClick={() => remove(u.id, u.name)}>Remove</button>
-          </div>
-        </div>
-      ))}
+          ))}
+        </section>
+      )}
     </div>
   );
 }

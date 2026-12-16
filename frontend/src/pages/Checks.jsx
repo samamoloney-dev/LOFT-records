@@ -9,6 +9,7 @@ import { CheckToLinePicker } from './CheckToLinePicker';
 import { GroundInstructorCheckForm } from './GroundInstructorCheckForm';
 import { PersonnelCompetencyCheckForm } from './PersonnelCompetencyCheckForm';
 import { FlightStandardsRecurrentTraining } from './FlightStandardsRecurrentTraining';
+import { AssignedStaffChecks } from './AssignedStaffChecks';
 import { StaffCheckPicker } from '../components/StaffCheckPicker';
 import { TabBar } from '../components/TabBar';
 import { CompletedChecksAlert } from '../components/CompletedChecksAlert';
@@ -57,6 +58,7 @@ export function Checks() {
     canAccessPilots && { key: 'pilots', label: 'Pilots', badge: assigned.tops.pilots },
     canAccessCabinAttendants && { key: 'cabin-attendants', label: 'Cabin Attendants', badge: assigned.tops['cabin-attendants'] },
     canAccessOthers && { key: 'others', label: 'Others' },
+    assigned.tops.staff > 0 && { key: 'staff', label: 'FS Staff', badge: assigned.tops.staff },
   ].filter(Boolean);
 
   const [topTab, setTopTab] = useState(topTabs[0]?.key);
@@ -138,6 +140,8 @@ export function Checks() {
           {caTab === 'linecheck' && canAccessCaOnly && <CaChecks />}
         </div>
       )}
+
+      {topTab === 'staff' && <AssignedStaffChecks />}
 
       {topTab === 'others' && canAccessOthers && (
         <div>

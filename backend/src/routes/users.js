@@ -187,7 +187,7 @@ router.post('/', requireRole(...ADMIN_ROLES), async (req, res) => {
   // checks.js's canAccessCheckType/CHECK_ROLES) - the Staff form's own
   // dropdown doesn't offer this role a checkAccess tick, but nothing
   // server-side stopped one being sent directly, so belt-and-suspenders it.
-  const effectiveCheckAccess = role === 'FLIGHT_OPS_ADMIN' ? [] : (checkAccess || []);
+  const effectiveCheckAccess = ['FLIGHT_OPS_ADMIN', 'SAFETY_MANAGER'].includes(role) ? [] : (checkAccess || []);
   const passwordHash = await bcrypt.hash(password, 10);
   const { rows } = await pool.query(
     `INSERT INTO users (name, email, password_hash, role, fleets, arn, check_access)
@@ -226,7 +226,7 @@ router.patch('/:id', requireRole(...ADMIN_ROLES), async (req, res) => {
   if (parsed.data.checkAccess && parsed.data.checkAccess.length > 0) {
     const effectiveRole = parsed.data.role
       || (await pool.query('SELECT role FROM users WHERE id = $1', [req.params.id])).rows[0]?.role;
-    if (effectiveRole === 'FLIGHT_OPS_ADMIN') parsed.data.checkAccess = [];
+    if (['FLIGHT_OPS_ADMIN', 'SAFETY_MANAGER'].includes(effectiveRole)) parsed.data.checkAccess = [];
   }
 
   // Changing a role to, or away from, HOTC/HOFO/Safety Manager is for HOTC/HOFO

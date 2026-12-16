@@ -5,6 +5,7 @@ const { rowToCamel } = require('../../db/serialize');
 const { requireAuth } = require('../middleware/auth');
 const { canAccessCompetencyChecks, isAdmin, PERSONNEL_AIR_COMPETENCY_ROLES, PERSONNEL_AIR_COMPETENCY_SECTION } = require('../middleware/roles');
 const { resolveAssignee } = require('../lib/assignee');
+const { staffCheckAssignee, CANNOT_ASSIGN } = require('../lib/staffCheckAssign');
 const { logAction } = require('../lib/audit');
 
 const router = express.Router();
@@ -35,7 +36,7 @@ router.get('/', async (req, res) => {
 
   const { userId } = req.query;
   if (!userId) return res.status(400).json({ error: 'userId is required' });
-  if (!canAccessCompetencyChecks(req.user) && req.user.id !== userId) {
+  if (!canAccessCompetencyChecks(req.user) && !isAdmin(req.user) && req.user.id !== userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -53,7 +54,7 @@ router.get('/:id', async (req, res) => {
   const { rows } = await pool.query('SELECT * FROM personnel_competency_checks WHERE id = $1', [req.params.id]);
   if (rows.length === 0) return res.status(404).json({ error: 'Not found' });
   const check = rowToCamel(rows[0]);
-  if (!canAccessCompetencyChecks(req.user) && req.user.id !== check.userId) {
+  if (!canAccessCompetencyChecks(req.user) && !isAdmin(req.user) && req.user.id !== check.userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   res.json(check);
@@ -61,10 +62,12 @@ router.get('/:id', async (req, res) => {
 
 const createSchema = z.object({
   userId: z.string().uuid(),
+  assignedTo: z.string().uuid().nullable().optional(),
 });
 
 router.post('/', async (req, res) => {
-  if (!canAccessCompetencyChecks(req.user)) return res.status(403).json({ error: 'Forbidden' });
+  // Flight Ops Admin can open and assign these, though not fill them in.
+  if (!canAccessCompetencyChecks(req.user) && !isAdmin(req.user)) return res.status(403).json({ error: 'Forbidden' });
   const parsed = createSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
   const d = parsed.data;
@@ -72,11 +75,17 @@ router.post('/', async (req, res) => {
   const candidate = await findEligibleUser(d.userId);
   if (!candidate) return res.status(400).json({ error: 'Not an eligible candidate (must be Training Captain, Check Captain, CA Trainer or CA Checker)' });
   const candidateSection = PERSONNEL_AIR_COMPETENCY_SECTION[candidate.role];
+  if (d.assignedTo && !isAdmin(req.user)) {
+    return res.status(403).json({ error: 'Only HOTC, HOFO and Flight Ops Admin can assign checks' });
+  }
+  const assignee = await staffCheckAssignee(d.assignedTo, d.userId);
+  if (!assignee) return res.status(400).json({ error: CANNOT_ASSIGN });
 
   const { rows } = await pool.query(
-    `INSERT INTO personnel_competency_checks (user_id, candidate_section)
-     VALUES ($1, $2) RETURNING *`,
-    [d.userId, candidateSection],
+    `INSERT INTO personnel_competency_checks
+       (user_id, candidate_section, assigned_to, assigned_to_name, assigned_to_arn, assigned_to_role, assessor_id, assessor_name, assessor_arn)
+     VALUES ($1, $2, $3, $4, $5, $6, $3, $4, $5) RETURNING *`,
+    [d.userId, candidateSection, d.assignedTo || null, assignee.assignedToName, assignee.assignedToArn, assignee.assignedToRole],
   );
   const check = rowToCamel(rows[0]);
   await logAction({ userId: req.user.id, action: 'CREATE', targetTable: 'personnel_competency_checks', targetId: check.id });
@@ -94,16 +103,27 @@ const updateSchema = z.object({
   certifiedSignature: z.string().nullable().optional(),
   certifiedSignedAt: z.string().nullable().optional(),
   completedAt: z.string().nullable().optional(),
+  assignedTo: z.string().uuid().nullable().optional(),
 });
 
 router.patch('/:id', async (req, res) => {
-  if (!canAccessCompetencyChecks(req.user)) return res.status(403).json({ error: 'Forbidden' });
+  // Without checking authority an admin may only change who it is given to.
+  const onlyAssigning = Object.keys(req.body || {}).join() === 'assignedTo';
+  if (!canAccessCompetencyChecks(req.user) && !(isAdmin(req.user) && onlyAssigning)) return res.status(403).json({ error: 'Forbidden' });
   const { rows: existingRows } = await pool.query('SELECT * FROM personnel_competency_checks WHERE id = $1', [req.params.id]);
   if (existingRows.length === 0) return res.status(404).json({ error: 'Not found' });
 
   const parsed = updateSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
   const d = parsed.data;
+
+  const hasAssignedTo = Object.prototype.hasOwnProperty.call(req.body, 'assignedTo');
+  if (hasAssignedTo && !isAdmin(req.user)) {
+    return res.status(403).json({ error: 'Only HOTC, HOFO and Flight Ops Admin can assign checks' });
+  }
+  if (hasAssignedTo && existingRows[0].completed_at) return res.status(409).json({ error: 'This check is already completed' });
+  const assignee = hasAssignedTo ? await staffCheckAssignee(d.assignedTo, existingRows[0].user_id) : null;
+  if (hasAssignedTo && !assignee) return res.status(400).json({ error: CANNOT_ASSIGN });
 
   const hasAssessorId = Object.prototype.hasOwnProperty.call(req.body, 'assessorId');
   const assessee = hasAssessorId
@@ -123,9 +143,14 @@ router.patch('/:id', async (req, res) => {
        training_check_type = COALESCE($1, training_check_type),
        check_date = COALESCE($2, check_date),
        aircraft_type = COALESCE($3, aircraft_type),
-       assessor_id = CASE WHEN $4 THEN $5::uuid ELSE assessor_id END,
-       assessor_name = CASE WHEN $4 THEN $6 ELSE assessor_name END,
-       assessor_arn = CASE WHEN $4 THEN $7 ELSE assessor_arn END,
+       -- Whoever it is given to starts as the assessor, if none is chosen yet.
+       assessor_id = CASE WHEN $4 THEN $5::uuid WHEN $18 AND assessor_id IS NULL THEN $19::uuid ELSE assessor_id END,
+       assessor_name = CASE WHEN $4 THEN $6 WHEN $18 AND assessor_id IS NULL THEN $20 ELSE assessor_name END,
+       assessor_arn = CASE WHEN $4 THEN $7 WHEN $18 AND assessor_id IS NULL THEN $21 ELSE assessor_arn END,
+       assigned_to = CASE WHEN $18 THEN $19::uuid ELSE assigned_to END,
+       assigned_to_name = CASE WHEN $18 THEN $20 ELSE assigned_to_name END,
+       assigned_to_arn = CASE WHEN $18 THEN $21 ELSE assigned_to_arn END,
+       assigned_to_role = CASE WHEN $18 THEN $22 ELSE assigned_to_role END,
        items = COALESCE($8, items),
        comments = COALESCE($9, comments),
        recommendations = COALESCE($10, recommendations),
@@ -156,6 +181,11 @@ router.patch('/:id', async (req, res) => {
       hasCompletedAt,
       d.completedAt ? new Date(d.completedAt) : null,
       req.params.id,
+      hasAssignedTo,
+      d.assignedTo ?? null,
+      assignee?.assignedToName ?? null,
+      assignee?.assignedToArn ?? null,
+      assignee?.assignedToRole ?? null,
     ],
   );
   const updated = rowToCamel(rows[0]);

@@ -51,11 +51,13 @@ const IN_TRAINING_TEXT = {
 // Proficiency Check sets one today - see crew.js's pcDueDateIsFirstEstimate,
 // which flags that this due date is only an estimate 6 months out from the
 // qualifying IPC since no dedicated PC has ever actually been completed).
-export function DueBadge({ label, info }) {
+// compact: the label and status in one pill, for lists.
+export function DueBadge({ label, info, compact }) {
   if (!info) return null;
   const text = info.dueDate
     ? `${LABELS[info.status]} · due ${formatDate(info.dueDate)}`
     : info.status === 'in_training' ? (IN_TRAINING_TEXT[info.trainingGate] || 'Ground school not yet complete') : 'Not yet current';
+  if (compact) return <span className="badge" style={{ padding: '3px 10px', borderRadius: 999, ...STYLES[info.status] }}>{label}: {text}</span>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
       <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{label}</div>

@@ -11,6 +11,7 @@ import { AutoTextarea } from '../components/AutoTextarea';
 import { openPrintWindow } from '../lib/print';
 import { buildPersonnelCompetencyCheckHtml } from '../lib/printBuilders';
 import { COMPETENCY_CHECK_ASSESSOR_ROLES } from '../lib/roles';
+import { StaffCheckAssign } from '../components/StaffCheckAssign';
 import { visibleCheckFormItems } from '../lib/checkFormItems';
 import { sortNotCompletedFirst } from '../lib/sortChecks';
 import { ReferenceDocLine } from '../components/ReferenceDocLine';
@@ -204,7 +205,9 @@ export function PersonnelCompetencyCheckEditor({ check, userName, candidateRole,
   );
 }
 
-export function PersonnelCompetencyCheckForm({ userId, userName }) {
+const ADMIN_ROLES = ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN', 'ALTERNATE'];
+
+export function PersonnelCompetencyCheckForm({ userId, userName, onlyId }) {
   const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [checks, setChecks] = useState([]);
@@ -213,6 +216,9 @@ export function PersonnelCompetencyCheckForm({ userId, userName }) {
   const [error, setError] = useState(null);
 
   const canEdit = COMPETENCY_CHECK_ASSESSOR_ROLES.includes(user.role);
+  const canAssign = !onlyId && ADMIN_ROLES.includes(user.role);
+  const canCreate = !onlyId && (canEdit || canAssign);
+  const [assignTo, setAssignTo] = useState(null);
 
   useEffect(() => {
     api.get('/api/check-form-items?formKey=PERSONNEL_AIR_COMPETENCY&includeArchived=true').then(setItems).catch(() => {});
@@ -229,7 +235,8 @@ export function PersonnelCompetencyCheckForm({ userId, userName }) {
   async function createCheck() {
     setError(null);
     try {
-      const created = await api.post('/api/personnel-checks', { userId });
+      const created = await api.post('/api/personnel-checks', { userId, ...(assignTo ? { assignedTo: assignTo } : {}) });
+      setAssignTo(null);
       setChecks((cs) => [created, ...cs]);
       setOpenId(created.id);
     } catch (err) { setError(err.message); }
@@ -274,12 +281,15 @@ export function PersonnelCompetencyCheckForm({ userId, userName }) {
     <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ fontWeight: 500 }}>Flight Standards Personnel (Air) Competency Check</div>
-        {canEdit && <button onClick={createCheck}>New check</button>}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          {canAssign && <StaffCheckAssign staff={staff} candidateId={userId} value={assignTo} onChange={setAssignTo} />}
+          {canCreate && <button className="btn" onClick={createCheck}>New check</button>}
+        </div>
       </div>
       {checks.length === 0 && (
         <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>No checks recorded yet.</div>
       )}
-      {sortNotCompletedFirst(checks, (c) => c.checkDate).map((check) => {
+      {sortNotCompletedFirst(onlyId ? checks.filter((c) => c.id === onlyId) : checks, (c) => c.checkDate).map((check) => {
         const open = openId === check.id;
         const eligibleAssessors = staff.filter((s) => COMPETENCY_CHECK_ASSESSOR_ROLES.includes(s.role));
 
@@ -301,6 +311,12 @@ export function PersonnelCompetencyCheckForm({ userId, userName }) {
                 <button onClick={() => setOpenId(open ? null : check.id)}>{open ? 'Close' : 'Open'}</button>
               </div>
             </div>
+
+            {canAssign && !check.completedAt && (
+              <div style={{ marginTop: 8 }}>
+                <StaffCheckAssign staff={staff} candidateId={userId} value={check.assignedTo} onChange={(v) => save(check.id, { assignedTo: v })} />
+              </div>
+            )}
 
             {open && (
               <div style={{ marginTop: 8 }}>

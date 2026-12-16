@@ -31,6 +31,8 @@ const LINE_CHECK_ACCESS_TYPES = ['LINE_CHECK', 'CHECK_TO_LINE'];
 const FLIGHT_STANDARDS_RECURRENT_TRAINING_ASSESSOR_ROLES = ['EXAMINER', 'SIMULATOR_ONLY', 'HOTC', 'HOFO'];
 
 export function isEligibleForCheck(staffMember, accessType, fleet) {
+  // The Safety Manager conducts no checking or training.
+  if (staffMember.role === 'SAFETY_MANAGER') return false;
   if (accessType === 'FLIGHT_STANDARDS_RECURRENT_TRAINING') {
     return FLIGHT_STANDARDS_RECURRENT_TRAINING_ASSESSOR_ROLES.includes(staffMember.role);
   }

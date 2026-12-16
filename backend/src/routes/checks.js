@@ -478,7 +478,30 @@ router.get('/assigned-to-me', async (req, res) => {
   };
   for (const r of checkRows) add(checksTabFor(r.check_type, r.applies_to, r.variant), r.n);
   for (const r of ctlRows) add({ top: r.applies_to === 'CABIN_ATTENDANT' ? 'cabin-attendants' : 'pilots', tab: 'ctl' }, r.n);
+  const staffChecks = await openStaffChecks(req.user.id);
+  if (staffChecks.length) add({ top: 'staff', tab: 'competency' }, staffChecks.length);
   res.json({ total, tops, tabs });
+});
+
+// Staff competency checks given to someone and not yet completed.
+async function openStaffChecks(userId) {
+  const { rows } = await pool.query(
+    `SELECT c.kind, c.id, c.user_id, u.name AS user_name
+     FROM (
+       SELECT 'gic' AS kind, id, user_id, created_at FROM instructor_competency_checks
+         WHERE assigned_to = $1 AND completed_at IS NULL AND archived = false
+       UNION ALL
+       SELECT 'pac', id, user_id, created_at FROM personnel_competency_checks
+         WHERE assigned_to = $1 AND completed_at IS NULL AND archived = false
+     ) c JOIN users u ON u.id = c.user_id
+     ORDER BY u.name, c.created_at`,
+    [userId],
+  );
+  return rows.map(rowToCamel);
+}
+
+router.get('/assigned-to-me/staff', async (req, res) => {
+  res.json(await openStaffChecks(req.user.id));
 });
 
 // Amending the date on a form that has not been finalised: HOTC, HOFO and

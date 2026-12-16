@@ -3,7 +3,8 @@ import { api } from '../api/client';
 import { useOptimisticSave } from '../lib/optimisticSave';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../lib/format';
-import { isGroundInstructorCheckEligible, COMPETENCY_CHECK_ASSESSOR_ROLES } from '../lib/roles';
+import { COMPETENCY_CHECK_ASSESSOR_ROLES } from '../lib/roles';
+import { StaffCheckAssign } from '../components/StaffCheckAssign';
 import { ArchiveButton } from '../components/ArchiveButton';
 import { PrintButton } from '../components/PrintButton';
 import { PinSignature } from '../components/PinSignature';
@@ -58,7 +59,9 @@ function ItemRow({ item, value, disabled, onChange }) {
 // the assessor's signature block and the instructor's signature block
 // (previously three near-duplicate name fields and three near-duplicate
 // date fields for what is really just two people and one observation).
-export function GroundInstructorCheckForm({ userId, userName }) {
+const ADMIN_ROLES = ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN', 'ALTERNATE'];
+
+export function GroundInstructorCheckForm({ userId, userName, onlyId }) {
   const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [checks, setChecks] = useState([]);
@@ -66,7 +69,11 @@ export function GroundInstructorCheckForm({ userId, userName }) {
   const [openId, setOpenId] = useState(null);
   const [error, setError] = useState(null);
 
-  const canEdit = isGroundInstructorCheckEligible(user);
+  // Matches the backend: whoever can assess may fill it in; admins open and assign.
+  const canEdit = COMPETENCY_CHECK_ASSESSOR_ROLES.includes(user.role);
+  const canAssign = !onlyId && ADMIN_ROLES.includes(user.role);
+  const canCreate = !onlyId && (canEdit || canAssign);
+  const [assignTo, setAssignTo] = useState(null);
 
   useEffect(() => {
     api.get('/api/check-form-items?formKey=GROUND_INSTRUCTOR_COMPETENCY&includeArchived=true').then(setItems).catch(() => {});
@@ -81,7 +88,8 @@ export function GroundInstructorCheckForm({ userId, userName }) {
   async function createCheck() {
     setError(null);
     try {
-      const created = await api.post('/api/instructor-checks', { userId });
+      const created = await api.post('/api/instructor-checks', { userId, ...(assignTo ? { assignedTo: assignTo } : {}) });
+      setAssignTo(null);
       setChecks((cs) => [created, ...cs]);
       setOpenId(created.id);
     } catch (err) { setError(err.message); }
@@ -153,12 +161,15 @@ export function GroundInstructorCheckForm({ userId, userName }) {
     <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ fontWeight: 500 }}>Ground Instructor Competency Check</div>
-        {canEdit && <button onClick={createCheck}>New check</button>}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          {canAssign && <StaffCheckAssign staff={staff} candidateId={userId} value={assignTo} onChange={setAssignTo} />}
+          {canCreate && <button className="btn" onClick={createCheck}>New check</button>}
+        </div>
       </div>
       {checks.length === 0 && (
         <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>No checks recorded yet.</div>
       )}
-      {sortNotCompletedFirst(checks, (c) => c.dateOfObservation).map((check) => {
+      {sortNotCompletedFirst(onlyId ? checks.filter((c) => c.id === onlyId) : checks, (c) => c.dateOfObservation).map((check) => {
         const locked = !canEdit || !!check.completedAt;
         const open = openId === check.id;
         const visibleItems = visibleCheckFormItems(items, check.items);
@@ -182,6 +193,12 @@ export function GroundInstructorCheckForm({ userId, userName }) {
                 <button onClick={() => setOpenId(open ? null : check.id)}>{open ? 'Close' : 'Open'}</button>
               </div>
             </div>
+
+            {canAssign && !check.completedAt && (
+              <div style={{ marginTop: 8 }}>
+                <StaffCheckAssign staff={staff} candidateId={userId} value={check.assignedTo} onChange={(v) => save(check.id, { assignedTo: v })} />
+              </div>
+            )}
 
             {open && (
               <div style={{ marginTop: 8 }}>

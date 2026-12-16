@@ -36,6 +36,8 @@ export function StaffDocuments({ userId, title, description, kind }) {
   const [docs, setDocs] = useState(null);
   const [topics, setTopics] = useState([]);
   const [showArchived, setShowArchived] = useState(false);
+  // The upload boxes stay tucked away until they are wanted.
+  const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [topic, setTopic] = useState('');
   const [docDate, setDocDate] = useState('');
@@ -113,9 +115,13 @@ export function StaffDocuments({ userId, title, description, kind }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
         <div>
           <div style={{ fontWeight: 500 }}>{title}</div>
-          {!certificateOnly && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{description}</div>}
         </div>
-        {!certificateOnly && <button onClick={() => setShowArchived((v) => !v)}>{showArchived ? 'Show current' : 'Show removed'}</button>}
+        {!certificateOnly && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6 }}>
+            <button className="btn quiet" onClick={() => setShowArchived((v) => !v)}>{showArchived ? 'Show current' : 'Show removed'}</button>
+            {!showArchived && <button className="btn" onClick={() => setAdding((v) => !v)}>{adding ? 'Close' : 'Add file'}</button>}
+          </div>
+        )}
       </div>
 
       {summaryTopics.length > 0 && docs !== null && (
@@ -129,7 +135,8 @@ export function StaffDocuments({ userId, title, description, kind }) {
         </div>
       )}
 
-      {!showArchived && !certificateOnly && (
+      {adding && !showArchived && !certificateOnly && <div className="list-sub" style={{ marginTop: 6 }}>{description}</div>}
+      {adding && !showArchived && !certificateOnly && (
         <div className="grid2" style={{ marginTop: 10, alignItems: 'end' }}>
           {isPd && (
             <div className="field" style={{ margin: 0 }}>
@@ -175,8 +182,8 @@ export function StaffDocuments({ userId, title, description, kind }) {
               </div>
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
-              <button onClick={() => view(d)}>View</button>
-              <button onClick={() => setArchived(d, !showArchived)}>{showArchived ? 'Restore' : 'Remove'}</button>
+              <button className="btn" onClick={() => view(d)}>View</button>
+              <button className={showArchived ? 'btn quiet' : 'btn quiet danger'} onClick={() => setArchived(d, !showArchived)}>{showArchived ? 'Restore' : 'Remove'}</button>
             </div>
           </div>
         ))}

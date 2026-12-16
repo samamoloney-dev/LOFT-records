@@ -452,3 +452,11 @@ button.panel-more { display: block; width: 100%; border: none; border-radius: 0;
   .duty-row > .tick-btn, .card .row > .tick-btn { width: 44px; height: 44px; min-height: 44px; }
   .alert-row { min-height: 40px; align-content: center; }
 }
+
+/* FS Staff list. */
+.staff-actions { display: flex; gap: 2px; flex: none; }
+@media (max-width: 768px) {
+  .staff-row { flex-direction: column; align-items: stretch; gap: 4px; }
+  .staff-row .list-main { flex: none; }
+  .staff-actions { justify-content: flex-end; }
+}

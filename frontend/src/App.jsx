@@ -72,6 +72,14 @@ function ChecksAlertBadge({ count }) {
   );
 }
 
+// The server refuses the Safety Manager's changes to check and training records
+// (backend lib/viewOnlyChecks.js) - say so before they try.
+function ViewOnlyNotice({ user }) {
+  const { pathname } = useLocation();
+  if (user.roleTitle !== 'Safety Manager' || !/^\/(checks|trainees|fs-staff)/.test(pathname)) return null;
+  return <div className="card" style={{ background: 'var(--bg-accent)', fontSize: 13 }}>View only: you can read and print check and training records, but not fill them in or sign them.</div>;
+}
+
 function Shell({ children }) {
   const { user, logout } = useAuth();
   const location = useLocation();
@@ -134,6 +142,7 @@ function Shell({ children }) {
       <main className="main-content">
         <InstallHint />
         {user.role !== 'TRAINEE' && <OverdueCheckAlert />}
+        <ViewOnlyNotice user={user} />
         {user.role !== 'TRAINEE' && <MeetingMinutesAlert />}
         {user.role !== 'TRAINEE' && <ContentApprovalAlert />}
         {children}

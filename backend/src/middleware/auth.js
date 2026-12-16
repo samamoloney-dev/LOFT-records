@@ -1,3 +1,4 @@
+const { refusedForViewOnly, VIEW_ONLY_MESSAGE } = require('../lib/viewOnlyChecks');
 const jwt = require('jsonwebtoken');
 const pool = require('../../db/pool');
 const { rowToCamel, parsePgArray } = require('../../db/serialize');
@@ -53,6 +54,9 @@ async function requireAuth(req, res, next) {
       checkAccess: parsePgArray(row.checkAccess),
       trainee: row.traineeId ? { id: row.traineeId } : null,
     };
+    if (req.user.realRole === 'SAFETY_MANAGER' && refusedForViewOnly(req.method, req.originalUrl)) {
+      return res.status(403).json({ error: VIEW_ONLY_MESSAGE });
+    }
     next();
   } catch (err) {
     return res.status(401).json({ error: 'Not authenticated' });

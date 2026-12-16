@@ -5,6 +5,7 @@ const { rowToCamel } = require('../../db/serialize');
 const { requireAuth } = require('../middleware/auth');
 const { canAccessCompetencyChecks, isAdmin, isGroundInstructorCheckEligible } = require('../middleware/roles');
 const { resolveAssignee } = require('../lib/assignee');
+const { staffCheckAssignee, CANNOT_ASSIGN } = require('../lib/staffCheckAssign');
 const { logAction } = require('../lib/audit');
 const { parsePgArray } = require('../../db/serialize');
 
@@ -37,7 +38,7 @@ router.get('/', async (req, res) => {
 
   const { userId } = req.query;
   if (!userId) return res.status(400).json({ error: 'userId is required' });
-  if (!canAccessCompetencyChecks(req.user) && req.user.id !== userId) {
+  if (!canAccessCompetencyChecks(req.user) && !isAdmin(req.user) && req.user.id !== userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -57,7 +58,8 @@ const createSchema = z.object({
 });
 
 router.post('/', async (req, res) => {
-  if (!canAccessCompetencyChecks(req.user)) return res.status(403).json({ error: 'Forbidden' });
+  // Flight Ops Admin can open and assign these, though not fill them in.
+  if (!canAccessCompetencyChecks(req.user) && !isAdmin(req.user)) return res.status(403).json({ error: 'Forbidden' });
   const parsed = createSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
   const d = parsed.data;
@@ -67,17 +69,18 @@ router.post('/', async (req, res) => {
   if (d.assignedTo && !isAdmin(req.user)) {
     return res.status(403).json({ error: 'Only HOTC, HOFO and Flight Ops Admin can assign checks' });
   }
-  const assignee = await resolveAssignee(d.assignedTo);
+  const assignee = await staffCheckAssignee(d.assignedTo, d.userId);
+  if (!assignee) return res.status(400).json({ error: CANNOT_ASSIGN });
 
   const { rows } = await pool.query(
     `INSERT INTO instructor_competency_checks
-       (user_id, course_title, date_of_observation, assessor_name, assigned_to, assigned_to_name, assigned_to_arn, assigned_to_role)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+       (user_id, course_title, date_of_observation, assessor_name, assigned_to, assigned_to_name, assigned_to_arn, assigned_to_role, assessor_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $5) RETURNING *`,
     [
       d.userId,
       d.courseTitle || null,
       d.dateOfObservation || null,
-      d.assessorName || null,
+      d.assessorName || assignee.assignedToName,
       d.assignedTo || null,
       assignee.assignedToName,
       assignee.assignedToArn,
@@ -105,7 +108,9 @@ const updateSchema = z.object({
 });
 
 router.patch('/:id', async (req, res) => {
-  if (!canAccessCompetencyChecks(req.user)) return res.status(403).json({ error: 'Forbidden' });
+  // Without checking authority an admin may only change who it is given to.
+  const onlyAssigning = Object.keys(req.body || {}).join() === 'assignedTo';
+  if (!canAccessCompetencyChecks(req.user) && !(isAdmin(req.user) && onlyAssigning)) return res.status(403).json({ error: 'Forbidden' });
   const { rows: existingRows } = await pool.query('SELECT * FROM instructor_competency_checks WHERE id = $1', [req.params.id]);
   if (existingRows.length === 0) return res.status(404).json({ error: 'Not found' });
 
@@ -117,9 +122,11 @@ router.patch('/:id', async (req, res) => {
   if (hasAssignedTo && !isAdmin(req.user)) {
     return res.status(403).json({ error: 'Only HOTC, HOFO and Flight Ops Admin can assign checks' });
   }
+  if (hasAssignedTo && existingRows[0].completed_at) return res.status(409).json({ error: 'This check is already completed' });
   const assignee = hasAssignedTo
-    ? await resolveAssignee(d.assignedTo)
+    ? await staffCheckAssignee(d.assignedTo, existingRows[0].user_id)
     : { assignedToName: null, assignedToArn: null, assignedToRole: null };
+  if (!assignee) return res.status(400).json({ error: CANNOT_ASSIGN });
 
   // Assessor is open to anyone who can edit this check (unlike assignedTo
   // above, which stays admin-only pre-assignment) - whoever is filling the
@@ -140,8 +147,6 @@ router.patch('/:id', async (req, res) => {
     `UPDATE instructor_competency_checks SET
        course_title = COALESCE($1, course_title),
        date_of_observation = COALESCE($2, date_of_observation),
-       assessor_id = CASE WHEN $3 THEN $4::uuid ELSE assessor_id END,
-       assessor_name = CASE WHEN $3 THEN $5 ELSE assessor_name END,
        items = COALESCE($6, items),
        assessor_signature = CASE WHEN $7 THEN $8 ELSE assessor_signature END,
        assessor_printed_name = COALESCE($9, assessor_printed_name),
@@ -153,7 +158,10 @@ router.patch('/:id', async (req, res) => {
        assigned_to_name = CASE WHEN $15 THEN $17 ELSE assigned_to_name END,
        assigned_to_arn = CASE WHEN $15 THEN $18 ELSE assigned_to_arn END,
        assigned_to_role = CASE WHEN $15 THEN $19 ELSE assigned_to_role END,
-       completed_at = COALESCE($20, completed_at)
+       completed_at = COALESCE($20, completed_at),
+       -- Whoever it is given to starts as the assessor, if none is chosen yet.
+       assessor_id = CASE WHEN $3 THEN $4::uuid WHEN $15 AND assessor_id IS NULL THEN $16::uuid ELSE assessor_id END,
+       assessor_name = CASE WHEN $3 THEN $5 WHEN $15 AND assessor_id IS NULL THEN $17 ELSE assessor_name END
      WHERE id = $21 RETURNING *`,
     [
       d.courseTitle ?? null,

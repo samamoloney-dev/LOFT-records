@@ -176,7 +176,7 @@ function CrewRoster({ type }) {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Active line crew</div>
         {canAddCrew && <button onClick={() => setShowForm((v) => !v)}>{showForm ? 'Cancel' : 'Quick add crew member'}</button>}
       </div>

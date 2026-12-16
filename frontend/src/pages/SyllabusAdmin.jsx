@@ -237,7 +237,7 @@ function GroundSchoolAdminSection() {
         <SyllabusPicker fleet={viewFleet} value={viewSyllabusId} onChange={setViewSyllabusId} />
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
           {viewSyllabusId ? `Ground School courses/exams for this syllabus (${formatFleet(viewFleet)})` : 'Ground School courses/exams, by fleet (standard)'}
         </div>
@@ -621,7 +621,7 @@ function SyllabusItemsSection() {
         <SyllabusPicker fleet={viewFleet} value={viewSyllabusId} onChange={setViewSyllabusId} />
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
           {viewSyllabusId ? `LOFT Package curriculum for this syllabus (${formatFleet(viewFleet)})` : 'LOFT Package curriculum, by fleet, section and phase (standard)'}
         </div>
@@ -994,7 +994,7 @@ function CheckFormItemsSection() {
             The cabin attendant Check to Line uses a fixed 6-item list and isn't editable here.
           </div>
           <TabBar
-            tabs={CTL_FLEET_TABS}
+            sub tabs={CTL_FLEET_TABS}
             active={ctlFleet}
             onSelect={(fleet) => { setCtlFleet(fleet); setShowForm(false); setEditingId(null); setForm(emptyCheckFormItemForm(formKey, fleet)); }}
           />

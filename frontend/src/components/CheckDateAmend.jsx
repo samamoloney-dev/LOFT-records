@@ -96,8 +96,8 @@ export function OpenCheckDates({ onChanged }) {
   const shown = (rows || []).filter((r) => !needle || `${r.name} ${r.label} ${r.assessor}`.toLowerCase().includes(needle));
 
   return (
-    <div className="card" style={{ marginBottom: '1rem' }}>
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+    <div className={open ? 'card amend-dates' : 'amend-dates'} style={{ marginBottom: open ? '1rem' : '0.5rem', textAlign: open ? undefined : 'right' }}>
+      <button type="button" className="btn quiet" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         {open ? 'Hide open form dates' : 'Amend the date on an open form'}
       </button>
       {open && (

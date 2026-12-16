@@ -83,7 +83,7 @@ function AddStandaloneEntry({ questions, onAdded }) {
   }
 
   if (!open) {
-    return <button onClick={() => setOpen(true)} style={{ marginBottom: '1rem' }}>+ Add historical entry</button>;
+    return <button onClick={() => setOpen(true)} style={{ marginBottom: '1rem', marginRight: 8 }}>+ Add historical entry</button>;
   }
 
   return (
@@ -172,7 +172,7 @@ function StandaloneEntriesList({ refreshKey, onChanged }) {
   }
 
   if (!open) {
-    return <button onClick={() => setOpen(true)} style={{ marginBottom: '1rem', marginLeft: 8 }}>Manage historical entries</button>;
+    return <button onClick={() => setOpen(true)} style={{ marginBottom: '1rem' }}>Manage historical entries</button>;
   }
 
   return (

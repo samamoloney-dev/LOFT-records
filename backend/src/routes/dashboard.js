@@ -6,6 +6,7 @@ const { requireRole, ADMIN_ROLES, UPGRADE_VARIANTS } = require('../middleware/ro
 const { listCrewWithCurrency } = require('./crew');
 const { daysUntil, localDateString } = require('../lib/currency');
 const { getRecentActivity } = require('../lib/activity');
+const { needsAttentionFor, groundSchoolSigned } = require('../lib/newStarter');
 
 const router = express.Router();
 
@@ -286,6 +287,17 @@ router.get('/summary', async (req, res) => {
     || activeTraineeNames.has(member.name.trim().toLowerCase())
   );
 
+  const clearanceStageSigned = new Set(
+    clearanceRows.map((r) => `${r.trainee_id ? `trainee:${r.trainee_id}` : `crew:${r.crew_member_id}`}:${r.stage}`),
+  );
+
+  // The LOFT trainee a crew profile belongs to, by its link or else by name.
+  const traineeIdOf = (member) => (
+    (member.traineeId && activeTraineeIds.has(member.traineeId) && member.traineeId)
+    || traineeRows.find((t) => `${t.first_name} ${t.last_name}`.trim().toLowerCase() === member.name.trim().toLowerCase())?.id
+    || null
+  );
+
   // Needs Attention is meant to be actionable: overdue or approaching-expiry
   // items that haven't already been rostered (see crew_planned_checks/
   // crew_competencies.planned_date, both already carried through onto each
@@ -295,8 +307,10 @@ router.get('/summary', async (req, res) => {
   // separate planned date typed in (see crew.js's `issued`, set once an
   // active check record exists) - same fix as CurrencyOverview.jsx's own
   // Not Yet Rostered filter, which had the identical gap.
+  // New hires wait for their ground school sign-off (see lib/newStarter.js).
   const attentionCurrencyItems = allItems.filter((i) => (
-    URGENT_STATUSES.includes(i.status) && !isInHand(i) && !isActiveLoftTrainee(i.member)
+    URGENT_STATUSES.includes(i.status) && !isInHand(i)
+    && needsAttentionFor(i, i.member, { isTrainee: isActiveLoftTrainee(i.member), traineeId: traineeIdOf(i.member), signed: clearanceStageSigned })
   ));
   const overdueAttention = attentionCurrencyItems
     .filter((i) => i.status === 'overdue')
@@ -319,9 +333,6 @@ router.get('/summary', async (req, res) => {
   // signed (see trainees.js/crew.js POST /:id/clearances), so its mere
   // existence for a stage means "done" - no separate signed/unsigned check
   // needed here.
-  const clearanceStageSigned = new Set(
-    clearanceRows.map((r) => `${r.trainee_id ? `trainee:${r.trainee_id}` : `crew:${r.crew_member_id}`}:${r.stage}`),
-  );
   const ctlCompletedByTrainee = new Set(ctlCompletedRows.map((r) => r.trainee_id));
   // Auto-detect via real Ground School completion for both pilots and
   // cabin attendants now (ground_school_items/progress are fleet-scoped,
@@ -433,7 +444,12 @@ router.get('/summary', async (req, res) => {
     // signed off gradually across many flights), not a stalled backlog.
     // That reminder belongs on the trainee's own LOFT package (SyllabusPanel's
     // phase-outstanding summary), not here.
-    ...groundSchoolRows.map((r) => ({
+    ...groundSchoolRows.filter((r) => {
+      const trainee = traineeRows.find((t) => t.id === r.trainee_id);
+      // The sign-off may be on the trainee record or on their crew profile.
+      const profile = trainee && allItems.find((i) => traineeIdOf(i.member) === trainee.id)?.member;
+      return trainee && groundSchoolSigned(clearanceStageSigned, trainee.type, { traineeId: trainee.id, crewMemberId: profile?.id });
+    }).map((r) => ({
       key: `groundschool:${r.trainee_id}`,
       text: `${r.first_name} ${r.last_name} — ${r.outstanding} course${r.outstanding === 1 ? '' : 's'}/exam${r.outstanding === 1 ? '' : 's'} outstanding before simulator`,
       linkTo: `/trainees/${r.trainee_id}`,

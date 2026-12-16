@@ -702,7 +702,7 @@ function EmergencyProceduresGroup({ member, showArchived }) {
 
   return (
     <div>
-      <TabBar tabs={innerTabs} active={innerTab} onSelect={setInnerTab} />
+      <TabBar sub tabs={innerTabs} active={innerTab} onSelect={setInnerTab} />
       {innerTab === 'ep' && <EpChecks appliesTo={member.type} crewMemberId={member.id} crewMemberName={name} fleet={fleet} archived={showArchived} crewArchived={member.archived} />}
       {innerTab === 'lifeJacket' && <SafetyEquipmentCheckForm configKey="LIFE_JACKET" appliesTo={member.type} crewMemberId={member.id} crewMemberName={name} fleet={fleet} archived={showArchived} crewArchived={member.archived} />}
       {innerTab === 'smokeFire' && <SafetyEquipmentCheckForm configKey="SMOKE_FIRE_TRAINING" appliesTo={member.type} crewMemberId={member.id} crewMemberName={name} fleet={fleet} archived={showArchived} crewArchived={member.archived} />}
@@ -750,7 +750,7 @@ function CurrencyFolder({ member, initialSubTab }) {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <TabBar tabs={subTabs} active={subTab} onSelect={setSubTab} />
+        <TabBar sub tabs={subTabs} active={subTab} onSelect={setSubTab} />
         <button onClick={() => setShowArchived((v) => !v)} style={{ marginBottom: '1.25rem' }}>
           {showArchived ? 'Show active' : 'Show archived'}
         </button>
@@ -807,7 +807,7 @@ function SpecialistTrainingTab({ member }) {
 
   return (
     <div>
-      <TabBar tabs={subTabs} active={subTab} onSelect={setSubTab} />
+      <TabBar sub tabs={subTabs} active={subTab} onSelect={setSubTab} />
       {upgradeVariants.map((v) => subTab === v && (
         <UpgradeRecordForm key={v} variant={v} crewMemberId={member.id} crewMemberName={member.name} fleet={fleet} crewIsLinked={member.isLinked} />
       ))}
@@ -1319,7 +1319,7 @@ export function CrewDetail() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+      <div className="profile-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
         <div>
           <div style={{ fontSize: 18, fontWeight: 500 }}>{name}</div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{member.fleets.map(formatFleet).join(', ')} · {formatTraineeRole(member.role)}</div>

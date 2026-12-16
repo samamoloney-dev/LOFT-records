@@ -61,30 +61,34 @@ export function Checks() {
 
   const [topTab, setTopTab] = useState(topTabs[0]?.key);
 
+  // Grouped by kind, so nine check types read at a glance.
+  const SIM = 'Simulator';
+  const LINE = 'Line';
+  const SAFETY = 'Safety and emergency';
   const pilotTabs = [
-    canAccessPilotChecks && { key: 'ipc', label: 'IPC', badge: tabCount('pilots', 'ipc') },
-    canAccessPilotChecks && { key: 'pc', label: 'PC', badge: tabCount('pilots', 'pc') },
-    canAccessPilotEp && { key: 'ep', label: 'Emergency Procedures', badge: tabCount('pilots', 'ep') },
-    canAccessPilotEp && { key: 'lifeJacket', label: 'Life Jacket', badge: tabCount('pilots', 'lifeJacket') },
-    canAccessPilotEp && { key: 'smokeFire', label: 'Smoke & Fire', badge: tabCount('pilots', 'smokeFire') },
-    canAccessPilotEp && { key: 'f100Slide', label: 'F100 Slide', badge: tabCount('pilots', 'f100Slide') },
-    canAccessPilotLineCheck && { key: 'linecheck', label: 'Line Check', badge: tabCount('pilots', 'linecheck') },
-    canAccessPilotCtl && { key: 'ctl', label: 'Check to Line', badge: tabCount('pilots', 'ctl') },
+    canAccessPilotChecks && { key: 'ipc', label: 'IPC', group: SIM, badge: tabCount('pilots', 'ipc') },
+    canAccessPilotChecks && { key: 'pc', label: 'PC', group: SIM, badge: tabCount('pilots', 'pc') },
     // SA 538 - assesses a Training Captain/Check Captain/Examiner's own
     // instructional technique during simulator sessions, same checkers who
     // can reach the other pilot check forms here (see checks.js
     // canAccessCheckType's FLIGHT_STANDARDS_RECURRENT_TRAINING branch).
-    canAccessPilotChecks && { key: 'fsRecurrent', label: 'Flight Standards Recurrent', badge: tabCount('pilots', 'fsRecurrent') },
+    canAccessPilotChecks && { key: 'fsRecurrent', label: 'FS Recurrent', group: SIM, badge: tabCount('pilots', 'fsRecurrent') },
+    canAccessPilotLineCheck && { key: 'linecheck', label: 'Line Check', group: LINE, badge: tabCount('pilots', 'linecheck') },
+    canAccessPilotCtl && { key: 'ctl', label: 'Check to Line', group: LINE, badge: tabCount('pilots', 'ctl') },
+    canAccessPilotEp && { key: 'ep', label: 'Emergency Procedures', group: SAFETY, badge: tabCount('pilots', 'ep') },
+    canAccessPilotEp && { key: 'lifeJacket', label: 'Life Jacket', group: SAFETY, badge: tabCount('pilots', 'lifeJacket') },
+    canAccessPilotEp && { key: 'smokeFire', label: 'Smoke & Fire', group: SAFETY, badge: tabCount('pilots', 'smokeFire') },
+    canAccessPilotEp && { key: 'f100Slide', label: 'F100 Slide', group: SAFETY, badge: tabCount('pilots', 'f100Slide') },
   ].filter(Boolean);
   const [pilotTab, setPilotTab] = useState(pilotTabs[0]?.key);
 
   const caTabs = [
-    canAccessEpForCa && { key: 'ep', label: 'Emergency Procedures', badge: tabCount('cabin-attendants', 'ep') },
-    canAccessEpForCa && { key: 'lifeJacket', label: 'Life Jacket', badge: tabCount('cabin-attendants', 'lifeJacket') },
-    canAccessEpForCa && { key: 'smokeFire', label: 'Smoke & Fire', badge: tabCount('cabin-attendants', 'smokeFire') },
-    canAccessEpForCa && { key: 'f100Slide', label: 'F100 Slide', badge: tabCount('cabin-attendants', 'f100Slide') },
-    canAccessCaOnly && { key: 'ctl', label: 'Check to Line', badge: tabCount('cabin-attendants', 'ctl') },
-    canAccessCaOnly && { key: 'linecheck', label: 'Line Check', badge: tabCount('cabin-attendants', 'linecheck') },
+    canAccessEpForCa && { key: 'ep', label: 'Emergency Procedures', group: SAFETY, badge: tabCount('cabin-attendants', 'ep') },
+    canAccessEpForCa && { key: 'lifeJacket', label: 'Life Jacket', group: SAFETY, badge: tabCount('cabin-attendants', 'lifeJacket') },
+    canAccessEpForCa && { key: 'smokeFire', label: 'Smoke & Fire', group: SAFETY, badge: tabCount('cabin-attendants', 'smokeFire') },
+    canAccessEpForCa && { key: 'f100Slide', label: 'F100 Slide', group: SAFETY, badge: tabCount('cabin-attendants', 'f100Slide') },
+    canAccessCaOnly && { key: 'ctl', label: 'Check to Line', group: LINE, badge: tabCount('cabin-attendants', 'ctl') },
+    canAccessCaOnly && { key: 'linecheck', label: 'Line Check', group: LINE, badge: tabCount('cabin-attendants', 'linecheck') },
   ].filter(Boolean);
   const [caTab, setCaTab] = useState(caTabs[0]?.key);
   // Keep the red circles current as you move between tabs (e.g. after
@@ -102,7 +106,7 @@ export function Checks() {
   const [dateRevision, setDateRevision] = useState(0);
 
   return (
-    <div>
+    <div className="checks-page">
       <CompletedChecksAlert />
       {canAmendCheckDate(user) && <OpenCheckDates onChanged={() => setDateRevision((n) => n + 1)} />}
       {topTabs.length > 0 && <TabBar tabs={topTabs} active={topTab} onSelect={setTopTab} />}

@@ -151,7 +151,7 @@ export function FlightStandardsRecurrentTraining({ archived = false, crewMemberI
     const readyToComplete = allItemsAnswered && !!d.assessorSig && !!d.candidateSig;
     return (
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+        <div className="toolbar record-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
           <button onClick={() => setSelectedId(null)}>← Back</button>
           <div style={{ display: 'flex', gap: 6 }}>
             {(selected.archived || selected.completedAt) && <PrintButton onPrint={() => printCheck(selected)} />}
@@ -248,7 +248,7 @@ export function FlightStandardsRecurrentTraining({ archived = false, crewMemberI
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{archived ? 'Archived Flight Standards Pilot Recurrent Training checks' : 'SA 538 - assesses an examiner/training captain\'s own instructional technique during simulator sessions'}</div>
         {!archived && !crewArchived && isAdmin && <button onClick={() => setCreating((v) => !v)}>{creating ? 'Cancel' : 'Add Flight Standards Pilot Recurrent Training'}</button>}
       </div>

@@ -100,7 +100,7 @@ export function Trainees() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Active trainees</div>
         {isAdmin && <button onClick={() => { setShowForm((v) => !v); resetForm(); }}>{showForm ? 'Cancel' : 'Add trainee'}</button>}
       </div>

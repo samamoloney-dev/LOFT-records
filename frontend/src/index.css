@@ -104,6 +104,9 @@ input, select, textarea {
 
 .install-hint { display: flex; gap: 12px; align-items: center; justify-content: space-between; font-size: 13px; line-height: 1.4; background: var(--bg-accent); cursor: default; }
 .install-hint button { flex: none; }
+/* Phone only - shown by the media query below. */
+.page-title, .filter-select { display: none; }
+.toolbar button { white-space: nowrap; }
 
 /* Cabin attendants are the group most likely to be on an iPhone. Below this
    width the site is laid out like a phone app: a title bar that stays at the
@@ -114,6 +117,17 @@ input, select, textarea {
      password/Sign out - pinned to the very bottom of the page instead of
      competing for space in the cramped top nav strip. */
   .app-shell { display: flex; flex-direction: column; }
+  .top-bar .brand { display: none; }
+  .page-title { display: block; font-size: 19px; font-weight: 700; line-height: 1.25; }
+
+  .toolbar { flex-wrap: wrap; gap: 10px; }
+  .toolbar > div:first-child { flex: 1 1 180px; }
+  .filter-select { display: block; margin-bottom: 8px; }
+  .filter-chips { display: none !important; }
+  .profile-head { flex-direction: column; align-items: stretch !important; gap: 10px; }
+  .profile-head > div:last-child > * { flex: 1 1 0; }
+  .top-alert { padding: 10px 14px !important; }
+  .top-alert > div { margin-bottom: 4px !important; font-size: 14px; }
   /* Crew list: the name on top, what needs attention underneath. */
   .crew-row { flex-direction: column; align-items: stretch !important; gap: 8px; }
   .crew-row-items { justify-content: flex-start !important; gap: 10px 16px !important; }
@@ -168,33 +182,41 @@ input, select, textarea {
      dropdown in the same row - e.g. Planning's date + assignee picker -
      comes out the same height instead of the two visibly misaligning. */
   button, select, input { min-height: 44px; }
-  button { padding: 10px 16px; }
+  button { padding: 8px 14px; font-size: 14px; }
   .tick-btn { height: 44px; }
 }
 
 /* Every sub-tab bar in the app (Checks, Crew, Crew Detail, Archive, Trainee
    Detail) shares this look, matching the top nav exactly. */
-.tab-bar {
-  display: flex;
-  gap: 0.25rem;
-  margin-bottom: 1.25rem;
-  border-bottom: 0.5px solid var(--border);
-  flex-wrap: wrap;
+/* Sub-tabs (components/TabBar.jsx): a switch for two or three, tiles for more,
+   lighter chips for a second row. */
+.tabs { margin: 12px 0 1.1rem; }
+.tabs-group + .tabs-group { margin-top: 12px; }
+.tabs-heading { font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-secondary); margin: 0 0 6px 2px; }
+.tabs-set { display: flex; flex-wrap: wrap; gap: 8px; }
+.tabs button { position: relative; font-size: 13px; line-height: 1.25; }
+.tabs-switch .tabs-set { display: inline-flex; flex-wrap: nowrap; gap: 2px; padding: 3px; max-width: 100%; background: #e9e9ee; border-radius: 12px; }
+.tabs-switch button { border: none; background: transparent; border-radius: 10px; padding: 8px 22px; color: var(--text-secondary); }
+.tabs-switch button.active { background: var(--surface-1); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 3px rgba(16, 16, 24, 0.16); }
+.tabs-tiles button { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 9px 16px; color: var(--text-primary); box-shadow: 0 1px 2px rgba(16, 16, 24, 0.05); }
+.tabs-tiles button:hover { border-color: var(--border-strong); }
+.tabs-tiles button.active { background: var(--text-accent); border-color: var(--text-accent); color: #fff; font-weight: 600; }
+.tabs-chips .tabs-set { gap: 6px; }
+.tabs-chips button { background: transparent; border: 1px solid var(--border-strong); border-radius: 999px; padding: 6px 14px; color: var(--text-secondary); }
+.tabs-chips button.active { background: var(--bg-accent); border-color: var(--border-accent); color: var(--text-accent); font-weight: 600; }
+/* Phone sizes - kept after the rules above so they take effect. */
+@media (max-width: 768px) {
+  .tabs-switch .tabs-set { display: flex; }
+  .tabs-switch button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 6px; }
+  .tabs-tiles .tabs-set { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tabs-tiles .tabs-set[data-count="2"], .tabs-tiles .tabs-set[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabs-tiles button { min-height: 50px; padding: 6px 4px; }
+  .tabs-chips button { min-height: 36px; padding: 5px 12px; }
+  .tabs .tab-badge { position: absolute; top: -6px; right: -4px; margin: 0; }
+  /* An open check form gets the screen to itself - Back brings the menu back. */
+  .checks-page:has(.record-head) .tabs,
+  .checks-page:has(.record-head) .amend-dates { display: none; }
 }
-.tab-bar button {
-  font: inherit;
-  background: none;
-  border: none;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
-  padding: 9px 14px;
-  margin-bottom: -0.5px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.tab-bar button.active { color: var(--text-primary); font-weight: 500; border-bottom-color: var(--text-primary); }
-.tab-bar button:hover { color: var(--text-primary); }
 /* The instructor reference line shown on each check form. */
 .ref-doc-line {
   font-size: 12px;
@@ -221,9 +243,10 @@ input, select, textarea {
 }
 
 .card {
-  background: var(--surface-2);
+  background: var(--surface-1);
   border: 0.5px solid var(--border);
-  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(16, 16, 24, 0.05);
+  border-radius: 14px;
   padding: 1rem 1.25rem;
   margin-bottom: 0.75rem;
 }
@@ -266,6 +289,9 @@ input, select, textarea {
 .error-text { color: var(--text-danger); font-size: 13px; margin-top: 0.5rem; }
 
 .login-shell { max-width: 340px; margin: 4rem auto; }
+
+/* A tick box's own wording is read as a sentence, not as a field heading. */
+.field label:has(> input[type="checkbox"]) { text-transform: none; letter-spacing: normal; font-size: 14px; color: var(--text-primary); }
 
 .tick-btn {
   width: 44px;
@@ -339,9 +365,6 @@ button.btn:focus-visible, .segmented button:focus-visible { outline: 2px solid v
 .segmented button { border: none; background: transparent; border-radius: 8px; padding: 7px 18px; font-size: 13px; color: var(--text-secondary); }
 .segmented button.active { background: var(--surface-1); color: var(--text-primary); font-weight: 500; box-shadow: 0 1px 3px rgba(16, 16, 24, 0.14); }
 
-/* A tab bar that scrolls sideways on a narrow screen instead of wrapping. */
-.tab-bar-scroll .tab-bar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-.tab-bar-scroll .tab-bar button { white-space: nowrap; }
 
 .badge.course { background: var(--bg-accent); color: var(--text-accent); }
 

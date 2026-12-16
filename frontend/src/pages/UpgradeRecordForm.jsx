@@ -554,7 +554,7 @@ export function UpgradeRecordForm({ variant, crewMemberId, crewMemberName, fleet
 
     return (
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+        <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
           <button onClick={() => setSelectedId(null)}>← Back</button>
           <div style={{ display: 'flex', gap: 6 }}>
             {(selected.archived || selected.completedAt) && <PrintButton onPrint={() => printCheck(selected)} />}
@@ -577,7 +577,7 @@ export function UpgradeRecordForm({ variant, crewMemberId, crewMemberName, fleet
           <UpgradeAssessorPicker value={selected.assignedTo} fleet={fleet} onAssign={(s) => reassign(selected, s)} />
         </div>
 
-        <TabBar tabs={subTabsFor(variant)} active={subTab} onSelect={setSubTab} />
+        <TabBar sub tabs={subTabsFor(variant)} active={subTab} onSelect={setSubTab} />
 
         {subTab === 'BRIEFING' && (
           <div className="card">
@@ -778,7 +778,7 @@ export function UpgradeRecordForm({ variant, crewMemberId, crewMemberName, fleet
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{archived ? `Archived ${label.toLowerCase()} records` : label}</div>
         {canStartNew && <button onClick={() => setCreating((v) => !v)}>{creating ? 'Cancel' : 'Start upgrade record'}</button>}
       </div>

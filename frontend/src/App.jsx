@@ -107,11 +107,14 @@ function Shell({ children }) {
     user.role !== 'TRAINEE' && { to: '/meeting-minutes', label: 'Meeting Minutes' },
   ].filter(Boolean);
 
+  const current = navItems.find((item) => (item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)));
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <div className="top-bar">
           <span className="brand">Flight Standards System</span>
+          <span className="page-title">{current?.label.replace(/ \(\d+\)$/, '') || 'Flight Standards'}</span>
           <span className="user-label">{user.name} · {user.roleTitle || formatUserRole(user.role)}</span>
         </div>
 

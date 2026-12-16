@@ -185,7 +185,7 @@ function StaffProfile({ user: u, canResetPasswords, onEdit, onBack }) {
   const showPac = PERSONNEL_AIR_COMPETENCY_ROLES.includes(u.role);
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <button onClick={onBack}>← Back</button>
         <button onClick={onEdit}>Edit</button>
       </div>
@@ -356,7 +356,7 @@ export function FsStaff() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Staff accounts</div>
         <button onClick={openCreateForm}>{showForm ? 'Cancel' : 'Add staff member'}</button>
       </div>

@@ -35,7 +35,7 @@ export function OverdueCheckAlert() {
   if (rows.length === 0) return null;
 
   return (
-    <div className="card" style={{ background: 'var(--bg-danger)', color: 'var(--text-danger)', marginBottom: '1rem' }}>
+    <div className="card top-alert" style={{ background: 'var(--bg-danger)', color: 'var(--text-danger)', marginBottom: '1rem' }}>
       <div style={{ fontWeight: 500, marginBottom: 8 }}>
         {data.mine.length > 0
           ? `You have ${data.mine.length} check form${data.mine.length === 1 ? '' : 's'} overdue for completion`

@@ -307,7 +307,7 @@ export function Archive() {
 
       {topTab === 'pilots' && (
         <div>
-          <TabBar tabs={pilotTabs} active={pilotTab} onSelect={setPilotTab} />
+          <TabBar sub tabs={pilotTabs} active={pilotTab} onSelect={setPilotTab} />
           {pilotTab === 'loft' && <ArchivedFlights traineeType="PILOT" />}
           {pilotTab === 'ipc' && <ProficiencyChecks variant="IPC_PC" label="IPC" archived />}
           {pilotTab === 'pc' && <ProficiencyChecks variant="PC" label="Proficiency Check" archived />}
@@ -317,7 +317,7 @@ export function Archive() {
 
       {topTab === 'cabin-attendants' && (
         <div>
-          <TabBar tabs={caTabs} active={caTab} onSelect={setCaTab} />
+          <TabBar sub tabs={caTabs} active={caTab} onSelect={setCaTab} />
           {caTab === 'loft' && <ArchivedFlights traineeType="CABIN_ATTENDANT" />}
           {caTab === 'ctl' && <ArchivedCheckToLine />}
           {caTab === 'linecheck' && <CaChecks archived />}
@@ -329,7 +329,7 @@ export function Archive() {
 
       {topTab === 'documents' && (
         <div>
-          <TabBar tabs={documentTabs} active={documentTab} onSelect={setDocumentTab} />
+          <TabBar sub tabs={documentTabs} active={documentTab} onSelect={setDocumentTab} />
           {documentTab === 'search' && <ArchivedDocuments />}
           {documentTab === 'bulk-import' && <BulkImportDocuments />}
         </div>

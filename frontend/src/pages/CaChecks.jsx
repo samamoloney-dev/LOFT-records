@@ -166,7 +166,7 @@ export function CaChecks({ archived = false, crewMemberId, crewMemberName, fleet
     const allItemsAnswered = visibleCaItems.length > 0 && visibleCaItems.every((item) => d.items?.[item.id] !== undefined);
     return (
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+        <div className="toolbar record-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
           <button onClick={() => setSelectedId(null)}>← Back</button>
           <div style={{ display: 'flex', gap: 6 }}>
             {(selected.archived || selected.completedAt) && <PrintButton onPrint={() => printCheck(selected)} />}
@@ -339,7 +339,7 @@ export function CaChecks({ archived = false, crewMemberId, crewMemberName, fleet
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{archived ? 'Archived cabin attendant line checks' : 'Cabin Attendant Line Check (SA 540) — 12-month cycle, initial and recurrent'}</div>
         {!archived && !crewArchived && isAdmin && <button onClick={() => setCreating((v) => !v)}>{creating ? 'Cancel' : 'Add cabin attendant check'}</button>}
       </div>

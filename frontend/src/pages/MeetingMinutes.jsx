@@ -71,7 +71,7 @@ function MinutesList() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
           Flight Standards meeting minutes, held every 3 months.
         </div>
@@ -217,7 +217,7 @@ function MinutesDetail() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <button onClick={() => navigate('/meeting-minutes')}>← Back</button>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <PrintButton onPrint={printMinutes} />

@@ -111,7 +111,7 @@ export function SpecialistTrainingItems({ crewMemberId, crewArchived }) {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
           Additional training that doesn't have its own form - name it, optionally note when it was completed, and attach evidence photos or screenshots.
         </div>

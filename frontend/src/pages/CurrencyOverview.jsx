@@ -72,9 +72,14 @@ const ROSTERED_FILTERS = [
   { key: 'rostered', label: 'Rostered' },
 ];
 
-function FilterBar({ options, value, onChange }) {
+// A row of choices; on a phone, a single drop-down instead (see index.css).
+function FilterBar({ options, value, onChange, label }) {
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: '1rem' }}>
+    <>
+    <select className="filter-select" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+      {options.map((f) => <option key={f.key} value={f.key}>{f.key === 'all' ? `${label}: all` : f.label}</option>)}
+    </select>
+    <div className="filter-chips" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: '1rem' }}>
       {options.map((f) => (
         <div
           key={f.key}
@@ -88,6 +93,7 @@ function FilterBar({ options, value, onChange }) {
         >{f.label}</div>
       ))}
     </div>
+    </>
   );
 }
 
@@ -379,7 +385,7 @@ export function CurrencyOverview() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: '0.75rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: '0.75rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
           Every recurrent check and competency across the roster - not yet completed and overdue items need attention first
         </div>
@@ -389,9 +395,9 @@ export function CurrencyOverview() {
           <PrintButton onPrint={printReport} />
         </div>
       </div>
-      <FilterBar options={FLEET_FILTERS} value={fleetFilter} onChange={setFleetFilter} />
-      <FilterBar options={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />
-      <FilterBar options={ROSTERED_FILTERS} value={rosteredFilter} onChange={setRosteredFilter} />
+      <FilterBar label="Fleet" options={FLEET_FILTERS} value={fleetFilter} onChange={setFleetFilter} />
+      <FilterBar label="Status" options={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />
+      <FilterBar label="Rostering" options={ROSTERED_FILTERS} value={rosteredFilter} onChange={setRosteredFilter} />
 
       {filteredRows.length === 0 && <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Nothing here.</div>}
       {filteredRows.map((r, i) => (

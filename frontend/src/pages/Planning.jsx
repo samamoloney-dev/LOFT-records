@@ -395,7 +395,7 @@ function OtherPlanningItemsSection() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Other planning items - not tied to a specific crew member or check type</div>
         <button type="button" className={showForm ? 'btn quiet' : 'btn primary'} onClick={openCreateForm}>{showForm ? 'Cancel' : 'Add planning item'}</button>
       </div>
@@ -807,9 +807,7 @@ export function Planning() {
 
   return (
     <div>
-      <div className="tab-bar-scroll">
-        <TabBar tabs={PLANNING_TABS} active={tab} onSelect={setTab} />
-      </div>
+      <TabBar tabs={PLANNING_TABS} active={tab} onSelect={setTab} />
       {tab === 'checks' && <PlannedChecksSection />}
       {tab === 'competencies' && <PlannedCompetenciesSection />}
       {tab === 'ipcPcSpacing' && <IpcPcSpacingSection />}

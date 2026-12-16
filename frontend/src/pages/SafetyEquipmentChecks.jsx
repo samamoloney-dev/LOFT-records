@@ -167,7 +167,7 @@ export function SafetyEquipmentCheckForm({ configKey, crewMemberId, crewMemberNa
 
     return (
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+        <div className="toolbar record-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
           <button onClick={() => (onBackToList ? onBackToList() : setSelectedId(null))}>← Back</button>
           <div style={{ display: 'flex', gap: 6 }}>
             <ArchiveButton
@@ -286,7 +286,7 @@ export function SafetyEquipmentCheckForm({ configKey, crewMemberId, crewMemberNa
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{archived ? `Archived ${config.label.toLowerCase()} checks` : config.cycleText}</div>
         {!archived && !crewArchived && isAdmin && <button onClick={() => setCreating((v) => !v)}>{creating ? 'Cancel' : `Add ${config.label.toLowerCase()} check`}</button>}
       </div>
@@ -364,7 +364,7 @@ export function SafetyEquipmentChecksList({ configKey, appliesTo }) {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="toolbar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
           {config.label} forms for {appliesTo === 'PILOT' ? 'pilots' : 'cabin attendants'} - {open.length} open. {config.cycleText}
         </div>

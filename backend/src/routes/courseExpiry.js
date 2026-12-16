@@ -35,7 +35,7 @@ async function findMember(id) {
 async function findCourse(memberId, typeId) {
   if (!z.string().uuid().safeParse(typeId).success) return null;
   const { rows } = await pool.query(
-    `SELECT ct.name, ct.valid_number, ct.valid_unit, ct.first_valid_number, ct.first_valid_unit,
+    `SELECT ct.name, ct.valid_number, ct.valid_unit, ct.first_valid_number, ct.first_valid_unit, ct.expires_end_of_month,
             to_char(cc.completed_date, 'YYYY-MM-DD') AS completed,
             to_char(cc.due_date, 'YYYY-MM-DD') AS due,
             (cc.completed_date IS NOT NULL OR cc.due_date IS NOT NULL OR cc.planned_date IS NOT NULL) AS has_dates
@@ -61,7 +61,7 @@ async function calculate(member, course, completedDate) {
   const plan = planCourse(course, course, completedDate);
   if (!plan) return null;
   const which = plan.first === null ? '' : plan.first ? ' (first time)' : ' (not the first time)';
-  return { due: plan.due, basis: `${describePeriod(plan.period)} after completion${which}.` };
+  return { due: plan.due, basis: `${describePeriod(plan.period)} after completion${plan.monthEnd ? ', to the end of that month' : ''}${which}.` };
 }
 
 // Everything both routes need, or null once an error has been sent.

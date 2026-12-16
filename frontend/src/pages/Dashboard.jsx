@@ -78,6 +78,19 @@ function Badge({ style, children }) {
   return <span className="badge" style={{ fontSize: 11, ...style }}>{children}</span>;
 }
 
+// Box colour: how urgent it is (red = overdue or due within 10 days, amber =
+// 11-30 days, yellow = 31-45 days) until something has been done about it -
+// then blue once the check form is issued, green once rostered. Rows stay in
+// date order either way.
+const YELLOW = { background: '#fcf7c8', color: '#6b5d00' };
+function comingUpStyle(row) {
+  if (row.issued) return CARD_STYLES.blue;
+  if (row.rostered) return CARD_STYLES.green;
+  if (row.status === 'overdue' || row.status === 'important') return CARD_STYLES.red;
+  if (row.status === 'due_soon') return CARD_STYLES.amber;
+  return YELLOW;
+}
+
 function dueText(row) {
   if (row.daysLeft === null || row.daysLeft === undefined) return `Booked ${formatDate(row.date)}`;
   if (row.overdue || row.daysLeft < 0) return `Overdue by ${Math.abs(row.daysLeft)} day${Math.abs(row.daysLeft) === 1 ? '' : 's'}`;
@@ -103,6 +116,11 @@ function ComingUpPanel({ data, navigate }) {
           onClick={() => navigate('/planning')}
         >View full planning calendar</span>
       </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 11, margin: '0 0 0.4rem', color: 'var(--text-secondary)' }}>
+        {[['Overdue / within 10 days', CARD_STYLES.red], ['11-30 days', CARD_STYLES.amber], ['31-45 days', YELLOW], ['Rostered', CARD_STYLES.green], ['Check form issued', CARD_STYLES.blue]].map(([text, style]) => (
+          <span key={text}><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, marginRight: 4, border: '0.5px solid #0003', background: style.background }} />{text}</span>
+        ))}
+      </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 0.5rem' }}>
         {COMING_UP_FILTERS.map((f) => (
           <button key={f.key} type="button" className={filter === f.key ? 'primary' : ''} style={{ fontSize: 12, padding: '3px 10px' }} onClick={() => setFilter(f.key)}>{f.label}</button>
@@ -115,20 +133,20 @@ function ComingUpPanel({ data, navigate }) {
       )}
       <div style={{ maxHeight: 560, overflowY: 'auto' }}>
         {shown.map((row) => (
-          <div key={row.key} className="card row" onClick={() => navigate(row.linkTo)}>
+          <div key={row.key} className="card row" onClick={() => navigate(row.linkTo)} style={comingUpStyle(row)}>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 500 }}>{row.label} · {row.crewMemberName}</div>
-              <div style={{ fontSize: 12, color: row.overdue ? '#8f1d1d' : 'var(--text-secondary)' }}>
+              <div style={{ fontSize: 12 }}>
                 {dueText(row)} · {row.fleets.map(formatFleet).join(', ')}
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-              {row.issued && <Badge style={CARD_STYLES.blue}>Check form issued</Badge>}
-              {row.rostered && <Badge style={CARD_STYLES.green}>Rostered</Badge>}
-              {!row.issued && !row.rostered && row.plannedDate && <Badge style={CARD_STYLES.amber}>Planned {formatDate(row.plannedDate)}</Badge>}
-              {row.isCheck && !row.issued && !row.rostered && !row.plannedDate && <Badge style={CARD_STYLES.gray}>Not yet rostered</Badge>}
+              {row.issued && <Badge style={{ background: '#fff8', color: 'inherit' }}>Check form issued</Badge>}
+              {row.rostered && <Badge style={{ background: '#fff8', color: 'inherit' }}>Rostered</Badge>}
+              {!row.issued && !row.rostered && row.plannedDate && <Badge style={{ background: '#fff8', color: 'inherit' }}>Planned {formatDate(row.plannedDate)}</Badge>}
+              {row.isCheck && !row.issued && !row.rostered && !row.plannedDate && <Badge style={{ background: '#fff8', color: 'inherit' }}>Not yet rostered</Badge>}
               {(row.issued || row.rostered || row.plannedDate) && (row.assignedToName || row.formDate) && (
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                <div style={{ fontSize: 12 }}>
                   {[row.assignedToName, row.issued && row.formDate ? formatDate(row.formDate) : null].filter(Boolean).join(' · ')}
                 </div>
               )}

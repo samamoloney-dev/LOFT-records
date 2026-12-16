@@ -22,7 +22,7 @@ describe('course periods', () => {
     expect(addPeriod('2026-08-31', { number: 30, unit: 'MONTHS' })).toBe('2029-02-28');
   });
 
-  it('gives the first Drug & Alcohol course 24 months and later ones 30', () => {
+  it('can give a course a different first period (none is set for DAMP now)', () => {
     const damp = { first_valid_number: 24, first_valid_unit: 'MONTHS', valid_number: 30, valid_unit: 'MONTHS' };
     expect(planCourse(damp, {}, '2026-03-10')).toMatchObject({ due: '2028-03-10', first: true });
     const saved = { completed: '2026-03-10', due: '2028-03-10' };
@@ -30,6 +30,16 @@ describe('course periods', () => {
     // Fixing the first course's date keeps it a first course.
     expect(planCourse(damp, saved, '2026-03-12')).toMatchObject({ due: '2028-03-12', first: true });
     expect(planCourse({}, {}, '2026-03-10')).toBeNull();
+  });
+
+  it('gives DAMP 30 months every time, and Dangerous Goods 2 years to the end of the month', () => {
+    const damp = { valid_number: 30, valid_unit: 'MONTHS' };
+    expect(planCourse(damp, {}, '2026-03-10')).toMatchObject({ due: '2028-09-10', first: null });
+    expect(planCourse(damp, { completed: '2026-03-10', due: '2028-09-10' }, '2028-08-01')).toMatchObject({ due: '2031-02-01' });
+    const dg = { valid_number: 2, valid_unit: 'YEARS', expires_end_of_month: true };
+    expect(planCourse(dg, {}, '2026-03-10')).toMatchObject({ due: '2028-03-31', monthEnd: true });
+    expect(planCourse(dg, {}, '2026-02-12')).toMatchObject({ due: '2028-02-29' });
+    expect(planCourse(dg, {}, '2026-12-31')).toMatchObject({ due: '2028-12-31' });
   });
 });
 

@@ -14,6 +14,7 @@ const periodNumber = z.number().int().min(1).max(3650).nullable().optional();
 const periodUnit = z.enum(['DAYS', 'MONTHS', 'YEARS']).nullable().optional();
 const PERIOD_FIELDS = {
   validNumber: periodNumber, validUnit: periodUnit, firstValidNumber: periodNumber, firstValidUnit: periodUnit,
+  expiresEndOfMonth: z.boolean().optional(),
 };
 const PERIOD_ERROR = 'Give both a number and days, months or years - and a usual period before a different first one';
 const periodProblem = (err) => err.code === '23514' && /_valid_pair$/.test(err.constraint || '');
@@ -86,8 +87,8 @@ router.post('/', async (req, res) => {
   try {
     const { rows } = await pool.query(
       `INSERT INTO competency_types (name, sort_order, applies_to, fleets, staff_roles, syllabus_id, course_code,
-         valid_number, valid_unit, first_valid_number, first_valid_unit)
-       VALUES ($1, $2, $3, $4::fleet[], $5::user_role[], $6, $7, $8, $9, $10, $11) RETURNING *`,
+         valid_number, valid_unit, first_valid_number, first_valid_unit, expires_end_of_month)
+       VALUES ($1, $2, $3, $4::fleet[], $5::user_role[], $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
       [
         parsed.data.name, maxRows[0].next, parsed.data.appliesTo || null,
         parsed.data.fleets?.length ? parsed.data.fleets : null,
@@ -96,6 +97,7 @@ router.post('/', async (req, res) => {
         parsed.data.courseCode || null,
         parsed.data.validNumber || null, parsed.data.validUnit || null,
         parsed.data.firstValidNumber || null, parsed.data.firstValidUnit || null,
+        !!parsed.data.expiresEndOfMonth,
       ],
     );
     await logAction({
@@ -123,6 +125,7 @@ const updateSchema = z.object({
 const COLUMN_MAP = {
   name: 'name', archived: 'archived', appliesTo: 'applies_to', fleets: 'fleets', staffRoles: 'staff_roles', syllabusId: 'syllabus_id', courseCode: 'course_code',
   validNumber: 'valid_number', validUnit: 'valid_unit', firstValidNumber: 'first_valid_number', firstValidUnit: 'first_valid_unit',
+  expiresEndOfMonth: 'expires_end_of_month',
 };
 const CAST_MAP = { fleets: '::fleet[]', staffRoles: '::user_role[]' };
 

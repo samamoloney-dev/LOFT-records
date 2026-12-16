@@ -478,6 +478,7 @@ router.get('/summary', async (req, res) => {
         dueDate: day(i.dueDate),
         daysLeft: i.dueDate ? daysUntil(i.dueDate) : null,
         overdue: i.status === 'overdue',
+        status: i.status,
         crewMemberName: i.member.name,
         fleets: i.member.fleets,
         label: i.label,

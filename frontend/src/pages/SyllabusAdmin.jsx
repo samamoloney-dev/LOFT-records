@@ -1186,15 +1186,16 @@ function CompetencyFleetPicker({ value, onChange }) {
 // How long a course lasts: it expires that long after its completion date.
 // Held in the form as { number, unit, firstNumber, firstUnit }, number ''
 // meaning no period (the expiry is typed by hand).
-const NO_PERIOD = { number: '', unit: 'YEARS', firstNumber: '', firstUnit: 'MONTHS' };
+const NO_PERIOD = { number: '', unit: 'YEARS', firstNumber: '', firstUnit: 'MONTHS', monthEnd: false };
 const periodFromType = (t) => ({
-  number: t.validNumber || '', unit: t.validUnit || 'YEARS', firstNumber: t.firstValidNumber || '', firstUnit: t.firstValidUnit || 'MONTHS',
+  number: t.validNumber || '', unit: t.validUnit || 'YEARS', firstNumber: t.firstValidNumber || '', firstUnit: t.firstValidUnit || 'MONTHS', monthEnd: !!t.expiresEndOfMonth,
 });
 const periodToSave = (p) => ({
   validNumber: p.number ? Number(p.number) : null,
   validUnit: p.number ? p.unit : null,
   firstValidNumber: p.number && p.firstNumber ? Number(p.firstNumber) : null,
   firstValidUnit: p.number && p.firstNumber ? p.firstUnit : null,
+  expiresEndOfMonth: !!(p.number && p.monthEnd),
 });
 const periodWords = (number, unit) => `${number} ${number === 1 ? unit.toLowerCase().slice(0, -1) : unit.toLowerCase()}`;
 
@@ -1208,8 +1209,8 @@ function ownRule(name) {
 function periodSummary(t) {
   if (ownRule(t.name)) return ownRule(t.name);
   if (!t.validNumber) return 'due date typed by hand';
-  if (t.firstValidNumber) return `first ${periodWords(t.firstValidNumber, t.firstValidUnit)}, then ${periodWords(t.validNumber, t.validUnit)}`;
-  return `valid ${periodWords(t.validNumber, t.validUnit)}`;
+  if (t.firstValidNumber) return `first ${periodWords(t.firstValidNumber, t.firstValidUnit)}, then ${periodWords(t.validNumber, t.validUnit)}${t.expiresEndOfMonth ? ', to the end of the month' : ''}`;
+  return `valid ${periodWords(t.validNumber, t.validUnit)}${t.expiresEndOfMonth ? ', to the end of the month' : ''}`;
 }
 
 function PeriodFields({ name, value, onChange }) {
@@ -1231,9 +1232,15 @@ function PeriodFields({ name, value, onChange }) {
     </div>
   );
   return (
-    <div className="grid2" style={{ marginBottom: 8 }}>
-      {box('number', 'unit', 'Valid for (blank = due date typed by hand)')}
-      {box('firstNumber', 'firstUnit', 'First time only, if different (otherwise blank)')}
+    <div style={{ marginBottom: 8 }}>
+      <div className="grid2">
+        {box('number', 'unit', 'Valid for (blank = due date typed by hand)')}
+        {box('firstNumber', 'firstUnit', 'First time only, if different (otherwise blank)')}
+      </div>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, marginTop: 6 }}>
+        <input type="checkbox" checked={!!value.monthEnd} onChange={(e) => onChange({ ...value, monthEnd: e.target.checked })} />
+        Expires at the end of that month (e.g. Dangerous Goods)
+      </label>
     </div>
   );
 }

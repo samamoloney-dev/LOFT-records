@@ -1,5 +1,6 @@
 // A course expires on its completion date plus the period set for it (no
-// early-renewal or month-end rules). Pure: dates are 'YYYY-MM-DD'.
+// early-renewal rules), or at the end of that month where the course is set to
+// expire at month end (Dangerous Goods). Pure: dates are 'YYYY-MM-DD'.
 
 const REFRESHER = 'Refresher Training';
 
@@ -20,6 +21,11 @@ function addPeriod(iso, { number, unit }) {
   const month = first.getUTCMonth() + 1;
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return `${year}-${pad(month)}-${pad(Math.min(d, lastDay))}`;
+}
+
+function endOfMonth(iso) {
+  const [y, m] = iso.split('-').map(Number);
+  return `${y}-${pad(m)}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
 }
 
 function describePeriod({ number, unit }) {
@@ -46,7 +52,9 @@ function planCourse(type, saved, date) {
       || (!isNewCourse(saved, date) && saved.due === addPeriod(saved.completed, firstPeriod));
     if (first) period = firstPeriod;
   }
-  return { due: addPeriod(date, period), period, first };
+  const due = addPeriod(date, period);
+  const monthEnd = !!type.expires_end_of_month;
+  return { due: monthEnd ? endOfMonth(due) : due, period, first, monthEnd };
 }
 
-module.exports = { REFRESHER, addPeriod, describePeriod, isNewCourse, planCourse };
+module.exports = { REFRESHER, addPeriod, endOfMonth, describePeriod, isNewCourse, planCourse };

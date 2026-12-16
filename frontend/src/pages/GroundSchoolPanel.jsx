@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../lib/format';
 import { TRAINER_ROLES, PRE_SIM_ASSESSOR_ROLES } from '../lib/roles';
 
+const ADMIN_ROLES = ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN', 'ALTERNATE'];
+
 function groupByCategory(items) {
   const groups = new Map();
   for (const item of items) {
@@ -66,11 +68,12 @@ function DetailInput({ item, field, onSave }) {
   );
 }
 
-function GroundSchoolItemRow({ item, fields, gridTemplate, category, onSignOff, onSaveDetails }) {
+function GroundSchoolItemRow({ item, fields, gridTemplate, category, onSignOff, onUndo, onSaveDetails }) {
   const { user } = useAuth();
   const [signing, setSigning] = useState(false);
   const [name, setName] = useState(item.signedOffByName || user.name);
   const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
 
   const isInstructorLed = category.includes('Instructor-led');
   const canSignOff = category === 'Pre-Simulator Assessment'
@@ -81,6 +84,21 @@ function GroundSchoolItemRow({ item, fields, gridTemplate, category, onSignOff, 
   const passMarkMissing = isInstructorLed && !item.details?.passMark;
   const isFirstAid = item.description === 'First Aid';
   const isNa = !!item.details?.na;
+  // Items with their own sign-off rule keep the name-and-confirm step; the
+  // rest tick in one tap, recorded under whoever is logged in.
+  const hasRule = isInstructorLed || category === 'Pre-Simulator Assessment';
+  const canUndo = item.completedAt && (item.signedOffById === user.id || ADMIN_ROLES.includes(user.role));
+
+  async function run(action) {
+    setError(null);
+    setBusy(true);
+    try { await action(); } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+
+  function tick() {
+    if (hasRule) setSigning((v) => !v);
+    else if (!item.completedAt) run(() => onSignOff(item.id));
+  }
 
   async function confirm() {
     if (!name.trim()) return;
@@ -101,9 +119,11 @@ function GroundSchoolItemRow({ item, fields, gridTemplate, category, onSignOff, 
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
           <button
             className={`tick-btn ${item.completedAt ? 'active-pass' : ''}`}
-            disabled={!canSignOff || passMarkMissing || isNa}
+            disabled={!canSignOff || passMarkMissing || isNa || busy}
             title={!canSignOff ? 'Not eligible to sign off this item' : passMarkMissing ? 'A pass mark must be recorded first' : undefined}
-            onClick={() => setSigning((v) => !v)}
+            onClick={tick}
+            aria-label={item.description}
+            aria-pressed={!!item.completedAt}
           >{isNa ? 'N/A' : item.completedAt ? '✓' : ''}</button>
           {isFirstAid && (
             <button onClick={toggleNa} className={isNa ? 'primary' : ''} style={{ fontSize: 11, padding: '4px 8px' }}>
@@ -119,6 +139,9 @@ function GroundSchoolItemRow({ item, fields, gridTemplate, category, onSignOff, 
             {item.completedAt && (
               <div style={{ fontSize: 11, color: 'var(--text-success)' }}>
                 Signed off by {item.signedOffByName} on {formatDate(item.completedAt)}
+                {canUndo && (
+                  <button type="button" className="link-button" style={{ marginLeft: 8, fontSize: 11 }} disabled={busy} onClick={() => run(() => onUndo(item.id))}>Undo</button>
+                )}
               </div>
             )}
           </div>
@@ -165,7 +188,7 @@ function CategoryNoteField({ traineeId, category, initialNotes }) {
   );
 }
 
-function GroundSchoolCategoryCard({ category, items, traineeId, noteFor, onSignOff, onSaveDetails }) {
+function GroundSchoolCategoryCard({ category, items, traineeId, noteFor, onSignOff, onUndo, onSaveDetails }) {
   const fields = extraFieldsForCategory(category);
   const gridTemplate = fields.length > 0 ? `1fr ${fields.map((f) => `${f.width}px`).join(' ')}` : '1fr';
 
@@ -190,6 +213,7 @@ function GroundSchoolCategoryCard({ category, items, traineeId, noteFor, onSignO
           gridTemplate={gridTemplate}
           category={category}
           onSignOff={onSignOff}
+          onUndo={onUndo}
           onSaveDetails={onSaveDetails}
         />
       ))}
@@ -215,6 +239,11 @@ export function GroundSchoolPanel({ trainee }) {
 
   async function signOff(itemId, signedOffByName) {
     await api.post(`/api/ground-school/trainee/${trainee.id}/complete`, { groundSchoolItemId: itemId, signedOffByName });
+    load();
+  }
+
+  async function undo(itemId) {
+    await api.delete(`/api/ground-school/trainee/${trainee.id}/complete/${itemId}`);
     load();
   }
 
@@ -252,6 +281,7 @@ export function GroundSchoolPanel({ trainee }) {
           traineeId={trainee.id}
           noteFor={noteFor}
           onSignOff={signOff}
+          onUndo={undo}
           onSaveDetails={saveDetails}
         />
       ))}

@@ -249,7 +249,9 @@ router.put('/trainee/:traineeId/items/:itemId/details', async (req, res) => {
 
 const completeSchema = z.object({
   groundSchoolItemId: z.string().uuid(),
-  signedOffByName: z.string().min(1),
+  // Only the items with a sign-off rule send a name; everything else is
+  // recorded under whoever is logged in.
+  signedOffByName: z.string().min(1).optional(),
 });
 
 // Pre-Simulator Assessment and instructor-led ground school courses are
@@ -294,7 +296,7 @@ router.post('/trainee/:traineeId/complete', async (req, res) => {
      ON CONFLICT (trainee_id, ground_school_item_id)
      DO UPDATE SET completed_at = now(), signed_off_by = $3, signed_off_by_name = $4
      RETURNING *`,
-    [trainee.id, parsed.data.groundSchoolItemId, req.user.id, parsed.data.signedOffByName],
+    [trainee.id, parsed.data.groundSchoolItemId, req.user.id, parsed.data.signedOffByName || req.user.name],
   );
 
   const progress = rowToCamel(rows[0]);
@@ -303,6 +305,36 @@ router.post('/trainee/:traineeId/complete', async (req, res) => {
     description: `Signed off "${itemDescription}" for ${trainee.firstName} ${trainee.lastName}`,
   });
   res.json(progress);
+});
+
+// Takes a tick back off (a mis-tap): whoever signed it, or an admin. The
+// item's details (date, pass mark) are kept.
+router.delete('/trainee/:traineeId/complete/:itemId', async (req, res) => {
+  const trainee = await findTrainee(req.params.traineeId);
+  if (!trainee) return res.status(404).json({ error: 'Not found' });
+  if (!canAccessTraineeRecordFull(req, trainee)) return res.status(403).json({ error: 'Forbidden' });
+
+  const { rows } = await pool.query(
+    `SELECT p.signed_off_by, p.signed_off_by_name, i.description
+     FROM ground_school_progress p JOIN ground_school_items i ON i.id = p.ground_school_item_id
+     WHERE p.trainee_id = $1 AND p.ground_school_item_id = $2 AND p.completed_at IS NOT NULL`,
+    [trainee.id, req.params.itemId],
+  );
+  if (rows.length === 0) return res.status(404).json({ error: 'That item is not signed off' });
+  if (rows[0].signed_off_by !== req.user.id && !isAdmin(req.user)) {
+    return res.status(403).json({ error: 'Only the person who signed this off, or an administrator, can undo it' });
+  }
+
+  await pool.query(
+    `UPDATE ground_school_progress SET completed_at = NULL, signed_off_by = NULL, signed_off_by_name = NULL
+     WHERE trainee_id = $1 AND ground_school_item_id = $2`,
+    [trainee.id, req.params.itemId],
+  );
+  await logAction({
+    userId: req.user.id, action: 'UPDATE', targetTable: 'ground_school_progress', targetId: trainee.id,
+    description: `Undid sign-off of "${rows[0].description}" (signed by ${rows[0].signed_off_by_name}) for ${trainee.firstName} ${trainee.lastName}`,
+  });
+  res.status(204).end();
 });
 
 module.exports = router;

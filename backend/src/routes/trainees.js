@@ -105,7 +105,8 @@ router.get('/', async (req, res) => {
     `SELECT * FROM trainees WHERE ${conditions.join(' AND ')} ORDER BY last_name ASC`,
     params,
   );
-  const trainees = rows.map(rowToCamel);
+  // The same rule as opening a single record (fleet and pilot/cabin attendant).
+  const trainees = rows.map(rowToCamel).filter((t) => canAccessTraineeRecord(req.user, t));
   const withTotals = await Promise.all(trainees.map(withHours));
   res.json(withTotals);
 });

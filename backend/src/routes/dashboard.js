@@ -4,6 +4,7 @@ const { parsePgArray } = require('../../db/serialize');
 const { requireAuth } = require('../middleware/auth');
 const { requireRole, ADMIN_ROLES, UPGRADE_VARIANTS } = require('../middleware/roles');
 const { listCrewWithCurrency } = require('./crew');
+const { daysUntil, localDateString } = require('../lib/currency');
 const { getRecentActivity } = require('../lib/activity');
 
 const router = express.Router();
@@ -125,8 +126,7 @@ router.get('/summary', async (req, res) => {
     { rows: activeTraineesRows },
     { rows: inTrainingChecksRows },
     { rows: groundSchoolRows },
-    { rows: plannedChecksRows },
-    { rows: plannedCompetenciesRows },
+    { rows: openFormRows },
     { rows: traineeRows },
     { rows: groundSchoolProgressRows },
     { rows: caProgressRows },
@@ -172,26 +172,16 @@ router.get('/summary', async (req, res) => {
        GROUP BY t.id, t.first_name, t.last_name, t.fleet
        ORDER BY outstanding DESC`,
     ),
+    // Check forms already issued and not yet completed - who they are with
+    // and the date on them, for the Coming Up list.
     pool.query(
-      `SELECT pc.crew_member_id, pc.check_key, pc.planned_date, pc.assigned_to_name, pc.rostered, cm.first_name, cm.last_name, cm.fleets, cm.type
-       FROM crew_planned_checks pc
-       JOIN crew_members cm ON cm.id = pc.crew_member_id
-       WHERE cm.archived = false AND pc.planned_date IS NOT NULL
-         AND pc.planned_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '30 days'
-       ORDER BY pc.planned_date ASC`,
-    ),
-    pool.query(
-      `SELECT cc.crew_member_id, cc.planned_date, ct.name, cm.first_name, cm.last_name, cm.fleets
-       FROM crew_competencies cc
-       JOIN competency_types ct ON ct.id = cc.competency_type_id
-       JOIN crew_members cm ON cm.id = cc.crew_member_id
-       WHERE cc.planned_date IS NOT NULL AND cm.archived = false
-         AND (ct.applies_to IS NULL OR ct.applies_to = cm.type)
-         AND (ct.staff_roles IS NULL OR EXISTS (
-           SELECT 1 FROM users u WHERE u.id = cm.user_id AND u.role = ANY(ct.staff_roles)
-         ))
-         AND cc.planned_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '30 days'
-       ORDER BY cc.planned_date ASC`,
+      `SELECT crew_member_id, check_type, details->>'variant' AS variant, details->>'date' AS date,
+              details->>'actype' AS actype, assigned_to_name
+       FROM checks
+       WHERE completed_at IS NULL AND archived = false AND crew_member_id IS NOT NULL
+         AND check_type IN ('EMERGENCY_PROCEDURES', 'RECURRENT_SIMULATOR', 'PILOT_LINE_CHECK', 'CABIN_ATTENDANT_LINE_CHECK',
+                            'LIFE_JACKET', 'SMOKE_FIRE_TRAINING', 'F100_SLIDE_TRAINING')
+       ORDER BY details->>'date' ASC NULLS LAST, created_at ASC`,
     ),
     pool.query(
       `SELECT id, first_name, last_name, type, role, fleet, phase FROM trainees
@@ -283,12 +273,6 @@ router.get('/summary', async (req, res) => {
     ),
     getRecentActivity(15),
   ]);
-
-  const CHECK_LABELS = {
-    emergencyProcedures: 'Emergency Procedures', ipc: 'IPC', proficiencyCheck: 'Proficiency Check', lineCheck: 'Line Check',
-    lineCheckDash8: 'Cabin Attendant Dash 8 Line Check', lineCheckFokker100: 'Cabin Attendant F100 Line Check',
-    lifeJacket: 'Life Jacket Training', smokeFireTraining: '3 Yearly Smoke & Fire', f100SlideTraining: 'F100 Slide Training',
-  };
 
   // A crew profile whose person is still an active (non-archived) LOFT
   // trainee hasn't started their recurrent clock yet - their EP/IPC/PC/Line
@@ -456,29 +440,58 @@ router.get('/summary', async (req, res) => {
     })),
   ];
 
-  const comingUp = [
-    ...plannedChecksRows.map((r) => ({
-      key: `check:${r.crew_member_id}:${r.check_key}`,
-      date: new Date(r.planned_date).toISOString().slice(0, 10),
-      crewMemberName: `${r.first_name} ${r.last_name}`,
-      fleets: parsePgArray(r.fleets),
-      label: CHECK_LABELS[r.check_key] || r.check_key,
-      assignedToName: r.assigned_to_name,
-      rostered: !!r.rostered,
-      isCheck: true,
-      linkTo: `/crew/${r.crew_member_id}`,
-    })),
-    ...plannedCompetenciesRows.map((r) => ({
-      key: `competency:${r.crew_member_id}:${r.name}`,
-      date: new Date(r.planned_date).toISOString().slice(0, 10),
-      crewMemberName: `${r.first_name} ${r.last_name}`,
-      fleets: parsePgArray(r.fleets),
-      label: r.name,
-      assignedToName: null,
-      isCheck: false,
-      linkTo: `/crew/${r.crew_member_id}`,
-    })),
-  ].sort((a, b) => new Date(a.date) - new Date(b.date));
+  // Coming Up: everything due in the next 45 days (checks and competencies
+  // alike), whether or not anyone has planned it, with what has been done about
+  // it - rostered, a check form issued, who it is with. Anything already booked
+  // within the 45 days is listed too, even when its due date is later or has
+  // passed. Not LOFT trainees, whose clocks have not started.
+  const FORM_LABEL = {
+    EMERGENCY_PROCEDURES: () => 'Emergency Procedures',
+    RECURRENT_SIMULATOR: (f) => (f.variant === 'IPC_PC' ? 'IPC' : 'Proficiency Check'),
+    PILOT_LINE_CHECK: () => 'Line Check',
+    CABIN_ATTENDANT_LINE_CHECK: (f) => (/fokker|f100/i.test(f.actype || '') ? 'Cabin Attendant F100 Line Check' : 'Cabin Attendant Dash 8 Line Check'),
+    LIFE_JACKET: () => 'Life Jacket Training',
+    SMOKE_FIRE_TRAINING: () => '3 Yearly Smoke & Fire',
+    F100_SLIDE_TRAINING: () => 'F100 Slide Training',
+  };
+  const formFor = new Map();
+  for (const f of openFormRows) {
+    const key = `${f.crew_member_id}|${FORM_LABEL[f.check_type](f)}`;
+    if (!formFor.has(key)) formFor.set(key, { date: f.date, assignedToName: f.assigned_to_name });
+  }
+  const COMING_UP_DAYS = 45;
+  const withinWindow = (date) => {
+    if (!date) return false;
+    const n = daysUntil(date);
+    return n >= 0 && n <= COMING_UP_DAYS;
+  };
+  const day = (value) => (value ? localDateString(new Date(value)) : null);
+  const comingUp = allItems
+    .filter((i) => !isActiveLoftTrainee(i.member) && i.status !== 'in_training')
+    .filter((i) => withinWindow(i.dueDate) || withinWindow(i.plannedDate))
+    .map((i) => {
+      const form = i.issued ? formFor.get(`${i.member.id}|${i.label}`) : null;
+      const dueInWindow = withinWindow(i.dueDate);
+      return {
+        key: `${i.member.id}:${i.label}`,
+        date: dueInWindow ? day(i.dueDate) : day(i.plannedDate),
+        dueDate: day(i.dueDate),
+        daysLeft: i.dueDate ? daysUntil(i.dueDate) : null,
+        overdue: i.status === 'overdue',
+        crewMemberName: i.member.name,
+        fleets: i.member.fleets,
+        label: i.label,
+        // Checks have a roster step and a form; competencies have neither.
+        isCheck: i.rostered !== undefined,
+        rostered: !!i.rostered,
+        issued: !!i.issued,
+        plannedDate: day(i.plannedDate),
+        assignedToName: (form && form.assignedToName) || i.plannedAssignedToName || null,
+        formDate: (form && form.date) || null,
+        linkTo: crewLinkForItem(i.member.id, i.label),
+      };
+    })
+    .sort((a, b) => a.date.localeCompare(b.date) || a.crewMemberName.localeCompare(b.crewMemberName));
 
   const gsByTrainee = Object.fromEntries(groundSchoolProgressRows.map((r) => [r.trainee_id, r]));
   const caByTrainee = Object.fromEntries(caProgressRows.map((r) => [r.trainee_id, r]));
@@ -546,7 +559,7 @@ router.get('/summary', async (req, res) => {
     },
     needsAttention: needsAttention.slice(0, 8),
     needsAttentionTotal: needsAttention.length,
-    comingUp: comingUp.slice(0, 8),
+    comingUp,
     fleetSnapshot: fleetSnapshotFrom(members),
     traineeProgress: [...traineeProgress, ...upgradeProgress],
     recentActivity,

@@ -1,4 +1,5 @@
 // Role rules per docs/project-brief.md Section 4.
+const { baseFleet } = require('../lib/fleetOrder');
 
 // Alternate: a staff role with the same access as HOTC/HOFO everywhere in
 // the app, with one deliberate exception - it cannot sign the Clearance
@@ -163,12 +164,26 @@ function isCaOnlyRole(user) {
   return CA_ONLY_ROLES.includes(user.role);
 }
 
-// CA Trainer / CA Checker manage Cabin Attendant records only, and cannot
-// create or view Pilot records.
+// Staff who train or check on particular fleets see LOFT records only for
+// trainees of their own kind (pilot staff: pilots; cabin attendant staff:
+// cabin attendants) on a fleet ticked on their Staff profile. Nobody here sees
+// a trainee on another fleet, and a profile with no fleet ticked sees none.
+// The Cabin Attendant Manager (cabin attendants of any fleet), the admin roles,
+// Ground Instructor and Simulator Only are not limited by fleet.
+const FLEET_SCOPED_TRAINEE_ROLES = ['TRAINING_CAPTAIN', 'CC', 'EXAMINER', 'CA_TRAINER', 'CA_CHECKER'];
+
+// CA Trainer / CA Checker / CA Manager manage Cabin Attendant records only, and
+// cannot create or view Pilot records.
 function canAccessTraineeRecord(user, trainee) {
   if (isCaOnlyRole(user)) {
-    return trainee.type === 'CABIN_ATTENDANT';
+    if (trainee.type !== 'CABIN_ATTENDANT') return false;
+  } else if (FLEET_SCOPED_TRAINEE_ROLES.includes(user.role) && trainee.type !== 'PILOT') {
+    return false;
   }
+  if (FLEET_SCOPED_TRAINEE_ROLES.includes(user.role)) {
+    return (user.fleets || []).map(baseFleet).includes(baseFleet(trainee.fleet));
+  }
+  if (isCaOnlyRole(user)) return true;
   // A trainee's own login sees their own record only - not the rest of the
   // trainee roster (the screens already send them to their own page; this makes
   // the server hold the same line).

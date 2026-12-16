@@ -65,39 +65,77 @@ function NeedsAttentionPanel({ data, total, navigate }) {
   );
 }
 
+// Everything due in the next 45 days (see backend dashboard.js comingUp), not
+// only what someone has planned - with what has been done about it.
+const COMING_UP_FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'checks', label: 'Checks' },
+  { key: 'courses', label: 'Courses & competencies' },
+  { key: 'open', label: 'Not yet rostered' },
+];
+
+function Badge({ style, children }) {
+  return <span className="badge" style={{ fontSize: 11, ...style }}>{children}</span>;
+}
+
+function dueText(row) {
+  if (row.daysLeft === null || row.daysLeft === undefined) return `Booked ${formatDate(row.date)}`;
+  if (row.overdue || row.daysLeft < 0) return `Overdue by ${Math.abs(row.daysLeft)} day${Math.abs(row.daysLeft) === 1 ? '' : 's'}`;
+  if (row.daysLeft === 0) return `Due today ${formatDate(row.dueDate)}`;
+  if (row.daysLeft > 45) return `Due ${formatDate(row.dueDate)}`;
+  return `Due ${formatDate(row.dueDate)} · in ${row.daysLeft} day${row.daysLeft === 1 ? '' : 's'}`;
+}
+
 function ComingUpPanel({ data, navigate }) {
+  const [filter, setFilter] = useState('all');
+  const shown = data.filter((row) => (
+    filter === 'all'
+    || (filter === 'checks' && row.isCheck)
+    || (filter === 'courses' && !row.isCheck)
+    || (filter === 'open' && row.isCheck && !row.rostered && !row.issued)
+  ));
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '0.5rem' }}>
-        <h3 style={{ margin: 0 }}>Coming Up</h3>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '0.25rem' }}>
+        <h3 style={{ margin: 0 }}>Coming Up <span style={{ fontWeight: 400, fontSize: 13, color: 'var(--text-secondary)' }}>· next 45 days ({data.length})</span></h3>
         <span
           style={{ fontSize: 12, color: 'var(--text-accent)', cursor: 'pointer' }}
           onClick={() => navigate('/planning')}
         >View full planning calendar</span>
       </div>
-      {data.length === 0 && (
-        <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Nothing planned in the next 30 days.</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 0.5rem' }}>
+        {COMING_UP_FILTERS.map((f) => (
+          <button key={f.key} type="button" className={filter === f.key ? 'primary' : ''} style={{ fontSize: 12, padding: '3px 10px' }} onClick={() => setFilter(f.key)}>{f.label}</button>
+        ))}
+      </div>
+      {shown.length === 0 && (
+        <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
+          {data.length === 0 ? 'Nothing is due in the next 45 days.' : 'Nothing in this list.'}
+        </div>
       )}
-      {data.map((row) => (
-        <div key={row.key} className="card row" onClick={() => navigate(row.linkTo)}>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 500 }}>{formatDate(row.date)} · {row.crewMemberName}</div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              {row.fleets.map(formatFleet).join(', ')} · {row.label}
+      <div style={{ maxHeight: 560, overflowY: 'auto' }}>
+        {shown.map((row) => (
+          <div key={row.key} className="card row" onClick={() => navigate(row.linkTo)}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 500 }}>{row.label} · {row.crewMemberName}</div>
+              <div style={{ fontSize: 12, color: row.overdue ? '#8f1d1d' : 'var(--text-secondary)' }}>
+                {dueText(row)} · {row.fleets.map(formatFleet).join(', ')}
+              </div>
             </div>
-          </div>
-          {row.isCheck && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-              {row.assignedToName
-                ? <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{row.assignedToName}</div>
-                : <span className="badge warn" style={{ fontSize: 11 }}>Unassigned</span>}
-              {row.rostered && (
-                <span className="badge" style={{ fontSize: 11, background: '#dff5e1', color: '#14632f' }}>Rostered</span>
+              {row.issued && <Badge style={CARD_STYLES.blue}>Check form issued</Badge>}
+              {row.rostered && <Badge style={CARD_STYLES.green}>Rostered</Badge>}
+              {!row.issued && !row.rostered && row.plannedDate && <Badge style={CARD_STYLES.amber}>Planned {formatDate(row.plannedDate)}</Badge>}
+              {row.isCheck && !row.issued && !row.rostered && !row.plannedDate && <Badge style={CARD_STYLES.gray}>Not yet rostered</Badge>}
+              {(row.issued || row.rostered || row.plannedDate) && (row.assignedToName || row.formDate) && (
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  {[row.assignedToName, row.issued && row.formDate ? formatDate(row.formDate) : null].filter(Boolean).join(' · ')}
+                </div>
               )}
             </div>
-          )}
-        </div>
-      ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

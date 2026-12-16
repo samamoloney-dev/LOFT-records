@@ -170,6 +170,20 @@ async function checkSubjectName(check) {
 // that may need follow-up).
 const FLEET_UNSCOPED_CHECK_ROLES = ['HOTC', 'HOFO', 'ALTERNATE'];
 
+// Check Captains, Examiners and Check Cabin Attendants see only the open checks
+// assigned to them - never one assigned to another examiner, nor one nobody has
+// been assigned yet. Completed checks stay readable on a person's own profile
+// (their history), and Upgrade Records, which checkers start themselves, keep
+// their own fleet rule.
+const ASSIGNED_ONLY_CHECK_ROLES = ['CC', 'EXAMINER', 'CA_CHECKER'];
+function isAssignedOnly(user) {
+  return ASSIGNED_ONLY_CHECK_ROLES.includes(user.role);
+}
+function visibleToAssignedOnlyUser(user, check, { history }) {
+  if (check.checkType === 'UPGRADE_RECORD' || check.assignedTo === user.id) return true;
+  return history && !!check.completedAt;
+}
+
 // Emergency Procedures/Life Jacket/Smoke & Fire/F100 Slide are the one
 // exception to fleet scoping - canAccessCheckType above already grants
 // Cabin Attendant Manager unconditional authority over these for every
@@ -210,6 +224,10 @@ router.get('/', async (req, res) => {
   );
   const checks = rows.map(rowToCamel);
   let visible = checks.filter((c) => canAccessCheckType(req.user, c.checkType));
+  if (isAssignedOnly(req.user)) {
+    const history = !!(crewMemberId || traineeId);
+    visible = visible.filter((c) => visibleToAssignedOnlyUser(req.user, c, { history }));
+  }
 
   // Fleet/pass-mark scoping only applies to the ad-hoc "browse everything of
   // this type" mode (the Checks tab's own list) - a specific crew member's
@@ -227,7 +245,9 @@ router.get('/', async (req, res) => {
       const { rows: traineeRows } = await pool.query('SELECT id, fleet FROM trainees WHERE id = ANY($1::uuid[])', [traineeIds]);
       for (const r of traineeRows) fleetsById.set(r.id, r.fleet ? [r.fleet] : []);
     }
-    visible = visible.filter((c) => checkVisibleToFleetScopedUser(req.user, c, fleetsById));
+    // Assigned to them is reason enough, whatever fleet the candidate is on.
+    visible = visible.filter((c) => (isAssignedOnly(req.user) && c.checkType !== 'UPGRADE_RECORD')
+      || checkVisibleToFleetScopedUser(req.user, c, fleetsById));
   }
 
   res.json(visible);
@@ -560,6 +580,9 @@ router.get('/:id', async (req, res) => {
   // archive list, so fetching one of those checks directly by id shouldn't
   // be a back door around that either.
   if (check.archived && !isAdmin(req.user)) return res.status(403).json({ error: 'Forbidden' });
+  if (isAssignedOnly(req.user) && !visibleToAssignedOnlyUser(req.user, check, { history: true })) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
   res.json(check);
 });
 
@@ -701,6 +724,11 @@ router.patch('/:id', async (req, res) => {
   // admin-only exception in this app.
   if (existing.assignedTo && existing.assignedTo !== req.user.id && !isAdmin(req.user)) {
     return res.status(403).json({ error: 'Only the assigned examiner can complete and sign this check' });
+  }
+  // Nor can one nobody has been assigned yet be picked up by a checker who is
+  // not shown it (Upgrade Records are started by checkers and stay as they are).
+  if (!existing.assignedTo && isAssignedOnly(req.user) && existing.checkType !== 'UPGRADE_RECORD') {
+    return res.status(403).json({ error: 'This check has not been assigned to you' });
   }
 
   // A completed check is a signed record: once it is completed only an admin

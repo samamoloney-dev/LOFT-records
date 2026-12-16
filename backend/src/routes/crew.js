@@ -667,6 +667,7 @@ async function itemsFor(member, currency, inLoft) {
       dueDate: info.dueDate,
       completedDate: info.completedDate,
       plannedDate: info.plannedDate,
+      plannedAssignedToName: info.plannedAssignedTo?.name || null,
       issued: info.issued,
       overdueReason: info.overdueReason,
       // Whether the plan above has actually been confirmed on the roster

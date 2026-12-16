@@ -182,6 +182,11 @@ router.post('/:id/finalize', async (req, res) => {
   const flight = await findFlight(req.params.id);
   if (!flight) return res.status(404).json({ error: 'Not found' });
   if (!canEditFlight(req.user, flight)) return res.status(403).json({ error: 'Forbidden' });
+  // Both the assessor and the candidate sign before a flight is finalised.
+  if (!flight.locked && (!flight.assessorSignature || !flight.candidateSignature)) {
+    const missing = [!flight.assessorSignature && 'assessor', !flight.candidateSignature && 'candidate'].filter(Boolean).join(' and ');
+    return res.status(409).json({ error: `The ${missing} must sign before this flight can be finalised` });
+  }
 
   await pool.query('UPDATE flights SET locked = true WHERE id = $1', [flight.id]);
   await logAction({ userId: req.user.id, action: 'FINALIZE', targetTable: 'flights', targetId: flight.id });

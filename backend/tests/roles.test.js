@@ -76,7 +76,11 @@ describe('role rules (docs/project-brief.md Section 4)', () => {
     const beforeFinalize = await traineeAgent.post(`/api/flights/${created.body.id}/acknowledge`);
     expect(beforeFinalize.status).toBe(409);
 
-    await tcAgent.post(`/api/flights/${created.body.id}/finalize`);
+    const unsigned = await tcAgent.post(`/api/flights/${created.body.id}/finalize`);
+    expect(unsigned.status).toBe(409);
+    expect(unsigned.body.error).toMatch(/assessor and candidate must sign/);
+    await tcAgent.patch(`/api/flights/${created.body.id}`).send({ assessorSignature: 'TC Five', candidateSignature: 'Trainee One' });
+    expect((await tcAgent.post(`/api/flights/${created.body.id}/finalize`)).status).toBe(200);
     const ack = await traineeAgent.post(`/api/flights/${created.body.id}/acknowledge`);
     expect(ack.status).toBe(200);
     expect(ack.body.acknowledgedByTrainee).toBe(true);
@@ -118,6 +122,7 @@ describe('role rules (docs/project-brief.md Section 4)', () => {
     const first = await caTrainer.post('/api/flights').send(flight);
     expect(first.status).toBe(201);
     expect((await caChecker.post('/api/flights').send(flight)).status).toBe(409);
+    await caTrainer.patch(`/api/flights/${first.body.id}`).send({ assessorSignature: 'CA Trainer', candidateSignature: 'Cabin Attendant' });
     expect((await caTrainer.post(`/api/flights/${first.body.id}/finalize`)).status).toBe(200);
     expect((await caChecker.post('/api/flights').send(flight)).status).toBe(201);
   });

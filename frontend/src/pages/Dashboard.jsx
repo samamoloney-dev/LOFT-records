@@ -93,10 +93,23 @@ function comingUpStyle(row) {
 
 function dueText(row) {
   if (row.daysLeft === null || row.daysLeft === undefined) return `Booked ${formatDate(row.date)}`;
-  if (row.overdue || row.daysLeft < 0) return `Overdue by ${Math.abs(row.daysLeft)} day${Math.abs(row.daysLeft) === 1 ? '' : 's'}`;
-  if (row.daysLeft === 0) return `Due today ${formatDate(row.dueDate)}`;
-  if (row.daysLeft > 45) return `Due ${formatDate(row.dueDate)}`;
-  return `Due ${formatDate(row.dueDate)} · in ${row.daysLeft} day${row.daysLeft === 1 ? '' : 's'}`;
+  return `${row.daysLeft < 0 ? 'Was due' : 'Due'} ${formatDate(row.dueDate)}`;
+}
+
+// The days-to-go pill: solid colour by urgency (red / amber / yellow), so it
+// stands out whatever colour the box has turned.
+const DAYS_PILL = {
+  red: { background: '#c62828', color: '#fff' },
+  amber: { background: '#e08a00', color: '#fff' },
+  yellow: { background: '#e6c200', color: '#3d3300' },
+};
+function daysPill(row) {
+  if (row.daysLeft === null || row.daysLeft === undefined) return null;
+  const n = Math.abs(row.daysLeft);
+  const unit = n === 1 ? 'day' : 'days';
+  if (row.daysLeft < 0) return { text: `${n} ${unit} overdue`, style: DAYS_PILL.red };
+  const style = row.daysLeft <= 10 ? DAYS_PILL.red : row.daysLeft <= 30 ? DAYS_PILL.amber : DAYS_PILL.yellow;
+  return { text: row.daysLeft === 0 ? 'Due today' : `${n} ${unit} to go`, style };
 }
 
 function ComingUpPanel({ data, navigate }) {
@@ -141,6 +154,7 @@ function ComingUpPanel({ data, navigate }) {
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+              {daysPill(row) && <Badge style={{ ...daysPill(row).style, fontSize: 13, fontWeight: 700, padding: '3px 12px' }}>{daysPill(row).text}</Badge>}
               {row.issued && <Badge style={{ background: '#fff8', color: 'inherit' }}>Check form issued</Badge>}
               {row.rostered && <Badge style={{ background: '#fff8', color: 'inherit' }}>Rostered</Badge>}
               {!row.issued && !row.rostered && row.plannedDate && <Badge style={{ background: '#fff8', color: 'inherit' }}>Planned {formatDate(row.plannedDate)}</Badge>}

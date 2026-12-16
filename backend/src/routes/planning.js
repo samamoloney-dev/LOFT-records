@@ -6,7 +6,7 @@ const { requireAuth } = require('../middleware/auth');
 const { ADMIN_ROLES, requireRole } = require('../middleware/roles');
 const { logAction } = require('../lib/audit');
 const { listCrewWithCurrency } = require('./crew');
-const { addMonths, daysUntil } = require('../lib/currency');
+const { addMonths, daysUntil, nextChainDeadline } = require('../lib/currency');
 
 const router = express.Router();
 
@@ -125,18 +125,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 //   entered that falls after it, per the operator's explicit request for a
 //   hard "you'll have a shortfall" rule at planning time, not just a report
 //   after the fact.
-function nextChainDeadline(earlierDate, laterDate) {
-  const laterPlusEight = addMonths(new Date(laterDate), 8);
-  const twelveMonthsBeforeLater = addMonths(new Date(laterDate), -12);
-  // Clause (iii) only applies when the earlier check actually falls within
-  // the 12 months immediately before the later one - always true at this
-  // operator's ~6-month cadence, but not guaranteed (e.g. a pilot who's
-  // gone quiet for over a year between checks).
-  if (new Date(earlierDate).getTime() <= twelveMonthsBeforeLater.getTime()) return laterPlusEight;
-  const earlierPlusTwelve = addMonths(new Date(earlierDate), 12);
-  return earlierPlusTwelve.getTime() < laterPlusEight.getTime() ? earlierPlusTwelve : laterPlusEight;
-}
-
 // CASR 61.880(3)(e) - the IPC's OWN standalone recency (separate from the
 // 121.575 chain above, which governs the PC-equivalent obligation the same
 // flight also happens to satisfy). Its wording is deliberately NOT the same

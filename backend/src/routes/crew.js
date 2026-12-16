@@ -7,7 +7,7 @@ const { ADMIN_ROLES, requireRole, isCaOnlyRole } = require('../middleware/roles'
 const { logAction } = require('../lib/audit');
 const { saveFile, loadFileData, storeInline, resolveInline, isPointer, pointerKey } = require('../lib/fileStore');
 const { resolveAssignee } = require('../lib/assignee');
-const { nextDueRolling, pilotLineCheckDue, statusFor, competencyStatus, addDays, addMonths, localDateString } = require('../lib/currency');
+const { nextDueRolling, pilotLineCheckDue, statusFor, competencyStatus, addDays, addMonths, localDateString, nextChainDeadline } = require('../lib/currency');
 const { createCheckRecord } = require('./checks');
 const { fleetOrderError, baseFleet, normaliseCrewFleets } = require('../lib/fleetOrder');
 const { exportNamesFor, CA_LINE_CHECK_DASH_8, CA_LINE_CHECK_FOKKER_100 } = require('../lib/exportNames');
@@ -909,6 +909,23 @@ async function withCurrency(member) {
     const pcDueDateIsFirstEstimate = pcNeverCompleted && !!ipc;
     const pcDueDate = pcDueDateIsFirstEstimate ? addMonths(new Date(ipc), 6) : nextDueRolling(lastPcOnly);
     ipcPcRaw = { lastIpc: ipc, lastPc: lastPcOnly };
+    // The 8-month limit between proficiency checks (CASR 121.575): when the
+    // two last checks sit close enough together that the next one is due before
+    // the IPC's own 12 months, the dedicated PC is due by that earlier date. Left
+    // alone in the normal cadence (where the IPC visit is the next check and
+    // covers it), and when an IPC is already booked in time.
+    let pcDue = pcDueDate;
+    let pcNote = pcDueDateIsFirstEstimate ? 'No Proficiency Check completed yet' : null;
+    if (ipc && lastPcOnly && pcDue && !ipcIssued) {
+      const [earlier, later] = [new Date(ipc), new Date(lastPcOnly)].sort((x, y) => x - y);
+      const chain = nextChainDeadline(earlier, later);
+      const ipcDue = nextDueRolling(ipc);
+      const ipcBookedInTime = planned.ipc?.plannedDate && new Date(planned.ipc.plannedDate) <= chain;
+      if (chain < pcDue && (ipcDue.getTime() - chain.getTime()) > 7 * 86400000 && !ipcBookedInTime) {
+        pcDue = chain;
+        pcNote = 'Due earlier: the next proficiency check must be within 8 months of the last one (CASR 121.575)';
+      }
+    }
     // Not yet a fully current line pilot - IPC, Line Check and Refresher
     // Training (see itemsFor above) don't apply until LOFT is actually
     // finished, regardless of where ground school itself is up to
@@ -934,7 +951,7 @@ async function withCurrency(member) {
       // dedicated PC-form completion, never an IPC+PC combined one, per the
       // operator's explicit rule: the IPC line already carries both dates,
       // so showing the IPC's date here too would double up on it.
-      proficiencyCheck: dueInfo(pcDueDate, lastPcOnly, planned.proficiencyCheck, pcGateReason, pcIssued, pcDueDateIsFirstEstimate ? 'No Proficiency Check completed yet' : null),
+      proficiencyCheck: dueInfo(pcDue, lastPcOnly, planned.proficiencyCheck, pcGateReason, pcIssued, pcNote),
       // Falls back to the initial Check to Line anchor date when no
       // recurrent Line Check has ever been completed yet. If there's no
       // anchor at all (e.g. a crew profile onboarded without one) but a

@@ -79,6 +79,22 @@ function daysUntil(dueDate, now = new Date()) {
   return Math.round((Date.parse(localDateString(new Date(dueDate))) - Date.parse(localDateString(now))) / DAY_MS);
 }
 
+// The date by which the next proficiency check (an IPC counts as one) must be
+// done: CASR 121.575(1)(b) - the earlier of 8 months after the newer check and
+// 12 months after the older one (when that is within 12 months of the newer).
+// See routes/planning.js for the long explanation.
+function nextChainDeadline(earlierDate, laterDate) {
+  const laterPlusEight = addMonths(new Date(laterDate), 8);
+  const twelveMonthsBeforeLater = addMonths(new Date(laterDate), -12);
+  // Clause (iii) only applies when the earlier check actually falls within
+  // the 12 months immediately before the later one - always true at this
+  // operator's ~6-month cadence, but not guaranteed (e.g. a pilot who's
+  // gone quiet for over a year between checks).
+  if (new Date(earlierDate).getTime() <= twelveMonthsBeforeLater.getTime()) return laterPlusEight;
+  const earlierPlusTwelve = addMonths(new Date(earlierDate), 12);
+  return earlierPlusTwelve.getTime() < laterPlusEight.getTime() ? earlierPlusTwelve : laterPlusEight;
+}
+
 function bandFor(days) {
   if (days < 0) return 'overdue';
   if (days <= IMPORTANT_DAYS) return 'important';
@@ -124,4 +140,4 @@ function localDateString(instant = new Date(), timeZone = OPERATOR_TIMEZONE) {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
 }
 
-module.exports = { addDays, addMonths, nextDueRolling, pilotLineCheckDue, statusFor, competencyStatus, daysUntil, localDateString };
+module.exports = { nextChainDeadline, addDays, addMonths, nextDueRolling, pilotLineCheckDue, statusFor, competencyStatus, daysUntil, localDateString };

@@ -375,3 +375,20 @@ button.btn:focus-visible, .segmented button:focus-visible { outline: 2px solid v
   button, a { touch-action: manipulation; }
   input, select, textarea { font-size: 16px !important; }
 }
+
+/* Cabin attendant duty sheets and discussion list: tick, wording, comment -
+   side by side like the paper record, stacked on a phone. */
+.duty-row { display: flex; align-items: flex-start; gap: 12px; padding: 10px 2px; border-bottom: 0.5px solid var(--border); }
+.duty-row:last-child { border-bottom: none; }
+.duty-row .tick-btn { flex: 0 0 auto; }
+.duty-results { display: flex; gap: 4px; flex: 0 0 auto; }
+.duty-text { flex: 1 1 0; min-width: 0; }
+.duty-tasks { margin: 2px 0 0; padding-left: 16px; font-size: 12px; line-height: 1.45; color: var(--text-secondary); }
+.duty-comment { flex: 0 0 38%; min-width: 0; }
+.duty-comment textarea { width: 100%; box-sizing: border-box; }
+@media (max-width: 768px) {
+  .duty-row { flex-wrap: wrap; }
+  .duty-comment { flex: 1 0 100%; }
+  /* Discussion lines: the wording takes the full width, the three boxes sit under it. */
+  .duty-results ~ .duty-text { flex-basis: 100%; order: -1; }
+}

@@ -37,7 +37,7 @@ router.get('/items', requireRole(...ADMIN_ROLES, 'CA_MANAGER'), async (req, res)
   // matching ORDER BY on GET /trainee/:traineeId below.
   const { rows } = await pool.query(
     `SELECT * FROM ground_school_items WHERE syllabus_id IS NOT DISTINCT FROM $1
-     ORDER BY fleet ASC, (category = 'Aircraft Endorsement') ASC, category ASC, description ASC`,
+     ORDER BY fleet ASC, (category = 'Aircraft Endorsement') ASC, sort_order ASC NULLS LAST, category ASC, description ASC`,
     [req.query.syllabusId || null],
   );
   const items = rows.map(rowToCamel);
@@ -159,7 +159,7 @@ router.get('/trainee/:traineeId', async (req, res) => {
   // category name instead of alongside the up-front courses/exams.
   const { rows: itemRows } = await pool.query(
     `SELECT * FROM ground_school_items WHERE fleet = $1 AND syllabus_id IS NOT DISTINCT FROM $2
-     ORDER BY (category = 'Aircraft Endorsement') ASC, category ASC, description ASC`,
+     ORDER BY (category = 'Aircraft Endorsement') ASC, sort_order ASC NULLS LAST, category ASC, description ASC`,
     [trainee.fleet, trainee.syllabusId],
   );
 

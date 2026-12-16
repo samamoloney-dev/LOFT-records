@@ -86,6 +86,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/trainees', traineeRoutes);
 app.use('/api/syllabus', syllabusRoutes);
 app.use('/api/flights', flightRoutes);
+app.use('/api/ca-training', require('./routes/caTraining'));
 app.use('/api/ctl', ctlRoutes);
 app.use('/api/checks', checkRoutes);
 app.use('/api/phase4', phase4Routes);

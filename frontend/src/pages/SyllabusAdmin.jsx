@@ -1,3 +1,4 @@
+import { AutoTextarea } from '../components/AutoTextarea';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -586,9 +587,14 @@ function SyllabusItemsSection() {
           <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required />
         </div>
         <div className="field">
-          <label>Notes (optional)</label>
-          <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+          <label>Notes (optional){fleetGroup(form.fleets[0]) === 'CA' ? ' - one sub-point per line on the Discussion List' : ''}</label>
+          <AutoTextarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} minHeight={38} />
         </div>
+        {fleetGroup(form.fleets[0]) === 'CA' && form.section === 'SYLLABUS' && (
+          <div style={{ fontSize: 12, color: 'var(--text-warning)', marginBottom: 10 }}>
+            Cabin attendant flight sheets follow forms SA 541 and SA 542 and are built in - items added here don't appear on them.
+          </div>
+        )}
         <div className="field">
           <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <input

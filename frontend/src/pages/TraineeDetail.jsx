@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { FlightRow, APPROACH_TYPES, DASH_8_VARIANTS } from './FlightRow';
 import { CtlForm } from './CtlForm';
 import { SyllabusItemsList, PhaseCompletionPanel } from './SyllabusPanel';
+import { CaProgress, CaRequiredFlights, CaDiscussionList } from './CaRecord';
 import { Phase4Form } from './Phase4Form';
 import { GroundSchoolPanel } from './GroundSchoolPanel';
 import { LandingAssessmentForm } from './LandingAssessmentForm';
@@ -70,11 +71,15 @@ function pilotTabs(fleet, role) {
 const CA_TABS = [
   { key: 'groundSchool', label: 'Ground School' },
   { key: 'flights', label: 'Flights' },
-  { key: 'syllabus', label: 'Syllabus' },
-  { key: 'discussion', label: 'Line Training Discussion' },
+  { key: 'discussion', label: 'Discussion List' },
   { key: 'ctl', label: 'Check to Line' },
   { key: 'clearance', label: 'Clearance' },
 ];
+
+// Only the Dash 8 record has a Required Flights page.
+const caTabs = (fleet) => (fleet === 'CA_DASH_8'
+  ? [CA_TABS[0], { key: 'required', label: 'Required Flights' }, ...CA_TABS.slice(1)]
+  : CA_TABS);
 
 // One row: a label, a "x/y" (or "Complete"/"Not started" when there's no
 // meaningful count) count, and a filled track - complete gets the success
@@ -207,6 +212,7 @@ function FlightsTab({ traineeId, trainee, flights, onFlightsChange, ctlCompleted
 
   return (
     <div>
+      {isCabinAttendant && <CaProgress traineeId={traineeId} refreshKey={flights} />}
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
           <div style={{ fontWeight: 500 }}>Flights</div>
@@ -372,7 +378,7 @@ export function TraineeDetail() {
   if (!trainee) return <div>Loading…</div>;
 
   const isCabinAttendant = trainee.type === 'CABIN_ATTENDANT';
-  const tabs = isCabinAttendant ? CA_TABS : pilotTabs(trainee.fleet, trainee.role);
+  const tabs = isCabinAttendant ? caTabs(trainee.fleet) : pilotTabs(trainee.fleet, trainee.role);
 
   return (
     <div>
@@ -409,8 +415,9 @@ export function TraineeDetail() {
 
       <TabBar tabs={tabs} active={tab} onSelect={setTab} />
 
-      {tab === 'syllabus' && <SyllabusItemsList trainee={trainee} section="SYLLABUS" />}
-      {tab === 'discussion' && <SyllabusItemsList trainee={trainee} section="DISCUSSION" />}
+      {tab === 'syllabus' && !isCabinAttendant && <SyllabusItemsList trainee={trainee} section="SYLLABUS" />}
+      {tab === 'discussion' && (isCabinAttendant ? <CaDiscussionList trainee={trainee} /> : <SyllabusItemsList trainee={trainee} section="DISCUSSION" />)}
+      {tab === 'required' && isCabinAttendant && <CaRequiredFlights trainee={trainee} />}
       {tab === 'groundSchool' && <GroundSchoolPanel trainee={trainee} />}
       {tab === 'flights' && <FlightsTab traineeId={id} trainee={trainee} flights={flights} onFlightsChange={setFlights} ctlCompleted={ctlCompleted} />}
       {tab === 'phase4' && !isCabinAttendant && <Phase4Form traineeId={id} flights={flights} />}

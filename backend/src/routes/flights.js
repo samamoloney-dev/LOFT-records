@@ -5,6 +5,7 @@ const { rowToCamel } = require('../../db/serialize');
 const { requireAuth } = require('../middleware/auth');
 const { canAccessTraineeRecord, canAccessArchived, canEditFlight, canAcknowledgeFlight, requireRole, FLIGHT_CREATOR_ROLES, isAdmin } = require('../middleware/roles');
 const { logAction } = require('../lib/audit');
+const { defaultDash8Aircraft } = require('../lib/caLineTraining');
 
 const router = express.Router();
 
@@ -51,7 +52,7 @@ router.get('/', async (req, res) => {
       return res.status(400).json({ error: 'traineeId is required' });
     }
     const { rows } = await pool.query(
-      `SELECT f.*, t.first_name, t.last_name, t.type AS trainee_type
+      `SELECT f.*, t.first_name, t.last_name, t.type AS trainee_type, t.fleet AS trainee_fleet
        FROM flights f
        JOIN trainees t ON t.id = f.trainee_id
        WHERE f.archived = true
@@ -105,17 +106,34 @@ router.post('/', requireRole(...FLIGHT_CREATOR_ROLES), async (req, res) => {
     }
   }
 
+  // A cabin attendant flight takes the next sheet in the form's order: its LOFT
+  // number, and on the Dash 8 the variant that sheet is for.
+  let caSheet = null;
+  let sectorDetails = parsed.data.sectorDetails || {};
+  if (trainee.type === 'CABIN_ATTENDANT') {
+    const { rows: prior } = await pool.query(
+      `SELECT COUNT(*)::int AS n, COALESCE(MAX((ca_sheet->>'loftNo')::int), 0) AS top FROM flights WHERE trainee_id = $1`,
+      [trainee.id],
+    );
+    const loftNo = Math.max(prior[0].n, prior[0].top) + 1;
+    caSheet = { fleet: trainee.fleet, loftNo, ticks: {}, comments: {}, required: {} };
+    if (trainee.fleet === 'CA_DASH_8' && !sectorDetails.aircraft) {
+      sectorDetails = { ...sectorDetails, aircraft: defaultDash8Aircraft(loftNo) };
+    }
+  }
+
   const { rows } = await pool.query(
-    `INSERT INTO flights (trainee_id, training_captain_id, training_captain_name, training_captain_role, date, sector_details, hours)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+    `INSERT INTO flights (trainee_id, training_captain_id, training_captain_name, training_captain_role, date, sector_details, hours, ca_sheet)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
     [
       parsed.data.traineeId,
       req.user.id,
       req.user.name,
       req.user.role,
       parsed.data.date,
-      JSON.stringify(parsed.data.sectorDetails || {}),
+      JSON.stringify(sectorDetails),
       parsed.data.hours || 0,
+      caSheet ? JSON.stringify(caSheet) : null,
     ],
   );
   const flight = rowToCamel(rows[0]);
@@ -259,7 +277,12 @@ router.delete('/:id', async (req, res) => {
   // flight entered by mistake almost always still has one typed in - it's
   // deliberately not part of this check, otherwise virtually no pilot
   // flight would ever qualify as blank.
-  const blank = isBlank(flight.sectorDetails)
+  // The Dash 8 variant is filled in when the flight is added, so it doesn't
+  // count as something recorded.
+  const { aircraft, ...otherDetails } = flight.sectorDetails || {};
+  const sheet = flight.caSheet || {};
+  const blank = isBlank(trainee.fleet === 'CA_DASH_8' ? otherDetails : flight.sectorDetails)
+    && isBlank(sheet.ticks) && isBlank(sheet.comments) && isBlank(sheet.required)
     && isBlank(flight.loftPerformanceRating)
     && isBlank(flight.debriefComments)
     && isBlank(flight.nextSortieNotes)

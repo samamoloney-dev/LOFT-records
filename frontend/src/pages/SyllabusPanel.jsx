@@ -193,69 +193,6 @@ export function SyllabusItemsList({ trainee, section }) {
   );
 }
 
-// Cabin crew "Required Tasks" syllabus, embedded within a specific flight -
-// re-signed on every flight rather than carried over, per the paper record
-// where each flight has its own copy of the required-tasks table.
-export function FlightSyllabusList({ flightId, trainee, onChange }) {
-  const [items, setItems] = useState([]);
-  const [categoryNotes, setCategoryNotes] = useState([]);
-  const [error, setError] = useState(null);
-
-  function load() {
-    api.get(`/api/syllabus/flight/${flightId}`).then(setItems).catch((e) => setError(e.message));
-  }
-  useEffect(load, [flightId]);
-  useEffect(() => {
-    api.get(`/api/syllabus/trainee/${trainee.id}/category-notes`).then(setCategoryNotes).catch(() => {});
-  }, [trainee.id]);
-
-  async function signOff(itemId, signedOffBy) {
-    await api.post(`/api/syllabus/flight/${flightId}/complete`, { syllabusItemId: itemId, signedOffBy });
-    load();
-    onChange?.();
-  }
-
-  const grouped = groupByCategory(items);
-  const outstanding = items.filter((i) => !i.completedAt);
-  const noteFor = (category) => categoryNotes.find((n) => n.category === category && n.section === 'SYLLABUS')?.notes || '';
-
-  return (
-    <div>
-      <div className="card">
-        <div style={{ fontWeight: 500, marginBottom: 6 }}>Syllabus for this flight</div>
-        {outstanding.length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>All required tasks signed off for this flight.</div>
-        ) : (
-          // Missing a task on this specific flight isn't a mark against
-          // it - just a reminder those tasks are still owed on a future
-          // flight (the trainee's LOFT package is where that's tracked
-          // and actually highlighted - see the phase summary above).
-          <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-            {outstanding.length} required task(s) not covered on this flight - still needed on a future flight.
-          </div>
-        )}
-      </div>
-
-      {error && <div className="error-text">{error}</div>}
-
-      {[...grouped.entries()].map(([category, categoryItems]) => (
-        <div key={category} className="card">
-          <div style={{ fontWeight: 500, marginBottom: 6 }}>{category}</div>
-          {categoryItems.map((item) => (
-            <SyllabusItemRow key={item.id} item={item} onSignOff={signOff} showPhase={false} fleet={trainee.fleet} />
-          ))}
-          <CategoryNoteField traineeId={trainee.id} category={category} section="SYLLABUS" initialNotes={noteFor(category)} onSaved={onChange} />
-        </div>
-      ))}
-      {items.length === 0 && (
-        <div className="card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
-          No syllabus items for this fleet yet.
-        </div>
-      )}
-    </div>
-  );
-}
-
 function PhaseCompletionCard({ traineeId, phase, completion, outstandingCount, onChange, onPhaseAdvance }) {
   const { user } = useAuth();
   const [tcSig, setTcSig] = useState(completion?.trainingCaptainSignature || '');

@@ -111,8 +111,18 @@ export function CtlForm({ traineeId, traineeType, fleet, onCompleted }) {
 
   // Flight Ops Admin excluded - Check to Line is a check, and they cannot
   // conduct any checking.
-  const canEdit = ['HOTC', 'HOFO', 'ALTERNATE', 'EXAMINER'].includes(user.role);
+  // Cabin attendant Check to Line is the Checker's or CA Manager's to fill in
+  // (mirrors the server's canAssessCheckToLine).
+  const canEdit = (isCabinAttendant
+    ? ['HOTC', 'HOFO', 'ALTERNATE', 'CA_CHECKER', 'CA_MANAGER']
+    : ['HOTC', 'HOFO', 'ALTERNATE', 'EXAMINER']).includes(user.role);
   const form = data?.form || { assessmentItems: {}, sectorDetails: {}, ntsScores: {}, comments: '', overallResult: null, overallScore: null };
+  // Cabin attendants: what the line training record still needs before Check to
+  // Line. HOTC or HOFO can go ahead anyway, with a reason that stays on record.
+  const missing = data?.missing || [];
+  const held = isCabinAttendant && missing.length > 0 && !form.overrideAt && !form.completedAt;
+  const canOverride = ['HOTC', 'HOFO'].includes(user.role);
+  const [overrideReason, setOverrideReason] = useState('');
 
   const optimisticSave = useOptimisticSave();
   async function save(patch) {
@@ -188,6 +198,16 @@ export function CtlForm({ traineeId, traineeType, fleet, onCompleted }) {
 
   async function setResult(overallResult) {
     await save({ overallResult });
+  }
+
+  async function override(e) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await api.post(`/api/ctl/${traineeId}/override`, { reason: overrideReason });
+      setOverrideReason('');
+      load();
+    } catch (err) { setError(err.message); }
   }
 
   async function complete() {
@@ -272,6 +292,29 @@ export function CtlForm({ traineeId, traineeType, fleet, onCompleted }) {
 
       {open && (
         <div style={{ marginTop: '0.75rem' }}>
+          {held && (
+            <div className="card" style={{ background: 'var(--bg-warning)' }}>
+              <div style={{ fontWeight: 500, marginBottom: 4 }}>Not ready for Check to Line</div>
+              <ul style={{ fontSize: 13, margin: 0, paddingLeft: 18 }}>
+                {missing.map((m) => <li key={m}>{m}</li>)}
+              </ul>
+              {canOverride && (
+                <form onSubmit={override} style={{ marginTop: 8 }}>
+                  <div className="field">
+                    <label>Override (HOTC or HOFO): reason</label>
+                    <input value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} required />
+                  </div>
+                  <button type="submit">Override and allow Check to Line</button>
+                </form>
+              )}
+            </div>
+          )}
+          {form.overrideAt && (
+            <div style={{ fontSize: 12, color: 'var(--text-warning)', marginBottom: 8 }}>
+              Record incomplete, overridden by {form.overrideByName} on {formatDate(form.overrideAt)}: {form.overrideReason}
+            </div>
+          )}
+
           {isCabinAttendant ? (
             <>
               {CA_ASSESSMENT_ITEMS.map((item) => (
@@ -280,7 +323,8 @@ export function CtlForm({ traineeId, traineeType, fleet, onCompleted }) {
                   <div style={{ display: 'flex', gap: 4 }}>
                     <button
                       className={`tick-btn ${form.assessmentItems[item] === true ? 'active-pass' : ''}`}
-                      disabled={locked}
+                      // The last line is the recommendation itself.
+                      disabled={locked || (held && item === CA_ASSESSMENT_ITEMS[CA_ASSESSMENT_ITEMS.length - 1] && form.assessmentItems[item] !== true)}
                       onClick={() => setCaItem(item, true)}
                     >✓</button>
                     <button
@@ -291,6 +335,28 @@ export function CtlForm({ traineeId, traineeType, fleet, onCompleted }) {
                   </div>
                 </div>
               ))}
+              <div className="field" style={{ marginTop: 12 }}>
+                <label>Comments</label>
+                <textarea
+                  disabled={locked}
+                  value={form.comments || ''}
+                  onChange={(e) => setData((d) => ({ ...d, form: { ...(d.form || form), comments: e.target.value } }))}
+                  onBlur={() => save({ comments: form.comments || '' })}
+                  style={{ minHeight: 80 }}
+                />
+              </div>
+              <div className="grid2">
+                <PinSignature
+                  label="Trainer / assessor signature" personType="user" personId={form.assignedTo || user.id}
+                  signedName={form.assessorSignature} signedAt={form.assessorSignatureAt} disabled={locked}
+                  onSigned={(name, at) => save({ assessorSignature: name, assessorSignatureAt: at })}
+                />
+                <PinSignature
+                  label="Trainee signature" personType="trainee" personId={traineeId}
+                  signedName={form.candidateSignature} signedAt={form.candidateSignatureAt} disabled={locked}
+                  onSigned={(name, at) => save({ candidateSignature: name, candidateSignatureAt: at })}
+                />
+              </div>
             </>
           ) : (
             <>
@@ -403,7 +469,7 @@ export function CtlForm({ traineeId, traineeType, fleet, onCompleted }) {
             <label>Overall result</label>
             <select disabled={locked || !allItemsAnswered} value={form.overallResult || ''} onChange={(e) => setResult(e.target.value || null)}>
               <option value="">—</option>
-              <option value="PASS">PASS</option>
+              <option value="PASS" disabled={held}>PASS</option>
               <option value="FAIL">FAIL</option>
             </select>
           </div>
@@ -446,7 +512,7 @@ export function CtlForm({ traineeId, traineeType, fleet, onCompleted }) {
           )}
 
           {canEdit && !form.completedAt && (
-            <button className="primary" onClick={complete} disabled={!form.overallResult}>
+            <button className="primary" onClick={complete} disabled={!form.overallResult || held}>
               Complete Check to Line
             </button>
           )}

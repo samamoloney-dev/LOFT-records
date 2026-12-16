@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
 import { formatDate, formatUserRole } from '../lib/format';
-import { FlightSyllabusList } from './SyllabusPanel';
+import { CaDutySheet } from '../components/CaDutySheet';
+import { TrainerPicker } from '../components/TrainerPicker';
+import { caSheetFor } from '../lib/caSheets';
 import { AutoTextarea } from '../components/AutoTextarea';
 import { PinSignature } from '../components/PinSignature';
 
@@ -57,44 +59,25 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
   const [nextSortie, setNextSortie] = useState(flight.nextSortieNotes || '');
   const [otherTasks, setOtherTasks] = useState(flight.otherCompletedTasks || '');
   const [error, setError] = useState(null);
+  // Pilot flights only: the LOFT Package items signed against this flight, and
+  // the trainer's comments on the subjects they belong to.
   const [syllabusItems, setSyllabusItems] = useState([]);
   const [categoryNotes, setCategoryNotes] = useState([]);
-
-  // Every trainee's syllabus items are re-signed on every flight (not
-  // carried over), so this is scoped to this specific flight's own sign-off
-  // state - pilots (phase-scoped) and cabin crew (no phases) alike, see
-  // backend/src/routes/syllabus.js GET /flight/:flightId.
-  function loadSyllabusItems() {
-    api.get(`/api/syllabus/flight/${flight.id}`).then(setSyllabusItems).catch(() => {});
-  }
-  useEffect(loadSyllabusItems, [flight.id]);
-
-  // Trainer comments on the LOFT Package (see SyllabusPanel.jsx's
-  // CategoryNoteField) are entered per subject, not per flight - but they
-  // were only ever visible by opening this flight and switching to its
-  // Syllabus sub-tab. Surfaced here in the summary instead (scoped to just
-  // the subjects actually covered on this flight, via syllabusItems above)
-  // so a comment made on the LOFT package doesn't need digging for.
-  function loadCategoryNotes() {
-    if (trainee?.id) {
-      api.get(`/api/syllabus/trainee/${trainee.id}/category-notes`).then(setCategoryNotes).catch(() => {});
-    }
-  }
-  useEffect(loadCategoryNotes, [trainee?.id]);
-
-  // Passed into FlightSyllabusList as its onChange - a sign-off or a
-  // category note edit from within the expanded Syllabus sub-tab should
-  // both refresh what's shown in this card's own summary above.
-  function refreshSyllabus() {
-    loadSyllabusItems();
-    loadCategoryNotes();
-  }
-
-  const outstanding = syllabusItems.filter((i) => !i.completedAt);
+  useEffect(() => {
+    if (!isCabinAttendant) api.get(`/api/syllabus/flight/${flight.id}`).then(setSyllabusItems).catch(() => {});
+  }, [flight.id, isCabinAttendant]);
+  useEffect(() => {
+    if (!isCabinAttendant && trainee?.id) api.get(`/api/syllabus/trainee/${trainee.id}/category-notes`).then(setCategoryNotes).catch(() => {});
+  }, [trainee?.id, isCabinAttendant]);
   const flightCategories = [...new Set(syllabusItems.map((i) => i.category))];
   const flightCategoryNotes = categoryNotes.filter(
     (n) => n.section === 'SYLLABUS' && flightCategories.includes(n.category) && n.notes?.trim(),
   );
+  const [rego, setRego] = useState(flight.sectorDetails?.rego || '');
+  const fleet = trainee?.fleet;
+  const caSheet = flight.caSheet || {};
+  const layout = isCabinAttendant ? caSheetFor(fleet, { loftNo: caSheet.loftNo || loftNumber, aircraft: flight.sectorDetails?.aircraft }) : null;
+  const notTicked = layout ? layout.rows.filter((r) => !caSheet.ticks?.[r.key]) : [];
 
   // Only whoever created the flight may edit it - an ownership lock, not a
   // role check. Admins keep an override (mirrors backend canEditFlight) so
@@ -112,7 +95,8 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
   // flight entered by mistake almost always still has one typed in - it's
   // deliberately not part of this check, otherwise virtually no pilot
   // flight would ever qualify as blank.
-  const isFlightBlank = isBlank(flight.sectorDetails)
+  const isFlightBlank = isBlank(fleet === 'CA_DASH_8' ? { ...flight.sectorDetails, aircraft: '' } : flight.sectorDetails)
+    && isBlank(flight.caSheet?.ticks) && isBlank(flight.caSheet?.comments) && isBlank(flight.caSheet?.required)
     && isBlank(flight.loftPerformanceRating)
     && isBlank(flight.debriefComments)
     && isBlank(flight.nextSortieNotes)
@@ -120,7 +104,7 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
     && isBlank(flight.assessorSignature)
     && isBlank(flight.candidateSignature)
     && !flight.acknowledgedByTrainee
-    && outstanding.length === syllabusItems.length;
+    && syllabusItems.every((i) => !i.completedAt);
   const canDelete = DELETE_ROLES.includes(user.role) && isFlightBlank;
 
   async function deleteFlight() {
@@ -170,7 +154,7 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
     try {
       const updated = await api.patch(`/api/flights/${flight.id}`, {
         sectorDetails: isCabinAttendant
-          ? { ...flight.sectorDetails, position, aircraft, destination, ...patch }
+          ? { ...flight.sectorDetails, position, aircraft, destination, rego, ...patch }
           : { ...flight.sectorDetails, route, approaches, ...patch },
       });
       onChange(updated);
@@ -181,6 +165,13 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
     const next = approaches.map((a, i) => (i === index ? { type: value } : a));
     setApproaches(next);
     saveSectorDetails({ approaches: next });
+  }
+
+  // LOFT number, AM/PM and the in-flight trainer live with the duty sheet.
+  async function saveSheetHeader(patch) {
+    setError(null);
+    try { onChange(await api.put(`/api/ca-training/flight/${flight.id}`, patch)); }
+    catch (err) { setError(err.message); }
   }
 
   async function saveSignature(patch) {
@@ -214,8 +205,10 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <div style={{ fontWeight: 500 }}>
-            {!isCabinAttendant && loftNumber ? `LOFT ${loftNumber} · ` : ''}
+            {(isCabinAttendant ? caSheet.loftNo || loftNumber : loftNumber) ? `LOFT ${isCabinAttendant ? caSheet.loftNo || loftNumber : loftNumber} · ` : ''}
             {formatDate(flight.date)}{!isCabinAttendant && ` · ${Number(flight.hours)}h`}
+            {isCabinAttendant && caSheet.period ? ` (${caSheet.period})` : ''}
+            {isCabinAttendant && fleet === 'CA_DASH_8' ? ` · ${layout.title}` : ''}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
             {flight.locked ? (isCabinAttendant ? 'Completed' : 'Finalised') : 'Draft'}
@@ -264,20 +257,11 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
           )}
         </>
       )}
-      {/* Not every required task gets covered on every single flight -
-          that's normal, not a failure. This is just a record of what this
-          particular flight didn't get to; the running reminder of what's
-          still genuinely outstanding lives on the trainee's LOFT package
-          (SyllabusPanel/trainee-level Syllabus tab), where it's actually
-          meant to stand out. Cabin crew only, per the operator's explicit
-          request - pilots no longer get a per-flight Syllabus sub-tab
-          either (see the subTab list below), so this summary would have
-          nothing to link back to for them. */}
-      {isCabinAttendant && outstanding.length > 0 && (
+      {/* Not every heading gets covered on every flight - that's normal. What
+          still hasn't been ticked on any flight is listed above the flights. */}
+      {isCabinAttendant && notTicked.length > 0 && (
         <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-          <strong>Not covered on this flight ({outstanding.length}):</strong>{' '}
-          {outstanding.slice(0, 8).map((i) => i.description).join(', ')}
-          {outstanding.length > 8 ? ` and ${outstanding.length - 8} more` : ''} - still needed on a future flight.
+          <strong>Not ticked on this flight:</strong> {notTicked.map((r) => r.label).join(', ')}
         </div>
       )}
       {flightCategoryNotes.length > 0 && (
@@ -296,7 +280,7 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
             <div style={{ display: 'flex', gap: 0, marginBottom: '0.875rem', borderBottom: '0.5px solid var(--border)', flexWrap: 'wrap' }}>
               {[
                 { key: 'details', label: 'Flight Details' },
-                { key: 'syllabus', label: 'Syllabus' },
+                { key: 'tasks', label: fleet === 'CA_DASH_8' ? 'Required Tasks' : 'Duties' },
                 { key: 'other', label: 'Other Completed Tasks' },
                 { key: 'development', label: 'Development Required' },
                 { key: 'homework', label: 'Homework' },
@@ -315,18 +299,39 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
               {isCabinAttendant ? (
                 <div className="grid2" style={{ marginBottom: '0.875rem' }}>
                   <div className="field">
-                    <label>Position</label>
+                    <label>LOFT #</label>
                     <input
-                      disabled={!canEdit}
-                      value={position}
-                      onChange={(e) => setPosition(e.target.value)}
-                      onBlur={() => saveSectorDetails({ position })}
-                      placeholder="e.g. CA1"
+                      type="number" min="1" disabled={!canEdit}
+                      key={caSheet.loftNo || loftNumber}
+                      defaultValue={caSheet.loftNo || loftNumber || ''}
+                      onBlur={(e) => Number(e.target.value) > 0 && Number(e.target.value) !== caSheet.loftNo && saveSheetHeader({ loftNo: Number(e.target.value) })}
                     />
                   </div>
+                  {layout.hasPeriod && (
+                    <div className="field">
+                      <label>AM / PM</label>
+                      <select disabled={!canEdit} value={caSheet.period || ''} onChange={(e) => saveSheetHeader({ period: e.target.value || null })}>
+                        <option value="">—</option>
+                        <option value="AM">AM</option>
+                        <option value="PM">PM</option>
+                      </select>
+                    </div>
+                  )}
+                  {layout.hasPosition && (
+                    <div className="field">
+                      <label>Position</label>
+                      <input
+                        disabled={!canEdit}
+                        value={position}
+                        onChange={(e) => setPosition(e.target.value)}
+                        onBlur={() => saveSectorDetails({ position })}
+                        placeholder="e.g. CA1"
+                      />
+                    </div>
+                  )}
                   <div className="field">
-                    <label>Aircraft</label>
-                    {trainee?.fleet === 'CA_DASH_8' ? (
+                    <label>{fleet === 'CA_DASH_8' ? 'Dash 8 type' : 'Aircraft'}</label>
+                    {fleet === 'CA_DASH_8' ? (
                       <select
                         disabled={!canEdit}
                         value={aircraft}
@@ -344,6 +349,18 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
                       />
                     )}
                   </div>
+                  {fleet === 'CA_DASH_8' && (
+                    <div className="field">
+                      <label>Aircraft</label>
+                      <input
+                        disabled={!canEdit}
+                        value={rego}
+                        onChange={(e) => setRego(e.target.value)}
+                        onBlur={() => saveSectorDetails({ rego })}
+                        placeholder="Registration"
+                      />
+                    </div>
+                  )}
                   <div className="field">
                     <label>Destination</label>
                     <input
@@ -352,6 +369,14 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
                       onChange={(e) => setDestination(e.target.value)}
                       onBlur={() => saveSectorDetails({ destination })}
                     />
+                  </div>
+                  <div className="field">
+                    <label>In-Flight Trainer</label>
+                    {isAdmin && canEdit && !flight.assessorSignature ? (
+                      <TrainerPicker value={flight.trainingCaptainId} fleet={fleet} onSelect={(id) => id && saveSheetHeader({ trainerId: id })} />
+                    ) : (
+                      <div style={{ fontSize: 14, padding: '6px 0' }}>{flight.trainingCaptainName || '—'}</div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -446,8 +471,8 @@ export function FlightRow({ flight, trainee, loftNumber, onChange, onDelete }) {
             </>
           )}
 
-          {subTab === 'syllabus' && isCabinAttendant && (
-            <FlightSyllabusList flightId={flight.id} trainee={trainee} onChange={refreshSyllabus} />
+          {subTab === 'tasks' && isCabinAttendant && (
+            <CaDutySheet flight={flight} fleet={fleet} canEdit={canEdit} onChange={onChange} />
           )}
 
           {subTab === 'other' && isCabinAttendant && (

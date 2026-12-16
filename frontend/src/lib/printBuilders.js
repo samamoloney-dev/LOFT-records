@@ -9,6 +9,7 @@
 // build the exact same per-form HTML without needing that form's own
 // interactive component mounted - just the same data each already fetches
 // (the check/form record itself plus its check-form-items catalogue).
+import { caSheetFor, DASH8_REQUIRED_ON_FLIGHT } from './caSheets';
 import {
   section, signatureBlock, resultBadge, formTitleRow, fieldGrid,
   checklistTable, balancedChecklist, seatCheckBox, labeledRowGroup, tickTable,
@@ -339,6 +340,11 @@ export function buildCtlFormHtml(data, traineeType) {
 
   if (isCabinAttendant) {
     body += section('Assessment', CA_ASSESSMENT_ITEMS.map((item) => [item, ctlStatusLabel(form.assessmentItems?.[item])]));
+    body += section('Result', [['Overall result', form.overallResult], ['Comments', form.comments]]);
+    if (form.overrideAt) {
+      body += section('Record incomplete - overridden', [['By', `${form.overrideByName} on ${formatDate(form.overrideAt)}`], ['Reason', form.overrideReason]]);
+    }
+    body += signatureBlock([['Trainer / assessor signature', form.assessorSignature], ['Trainee signature', form.candidateSignature]]);
   } else {
     body += section('Sectors 1 & 2', [
       ['Route', form.sectorDetails?.sectors12?.route], ['Aircraft', form.sectorDetails?.sectors12?.aircraft],
@@ -609,17 +615,53 @@ export function buildPersonnelCompetencyCheckHtml(check, items, userName) {
   return body;
 }
 
+// Typed comments go into the printed page as text, never as markup.
+function escapeText(value) {
+  return String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// ---- Cabin attendant Required Flights and Discussion List ----
+// `record` is GET /api/ca-training/trainee/:id.
+export function buildCaRecordHtml(record, name) {
+  const resultLabel = { SATISFACTORY: '✓', UNSATISFACTORY: '✗', NA: 'N/A' };
+  const required = !record.requiredFlights.length ? '' : `
+    <h2>Required Flights</h2>
+    <table><thead><tr><th>Flight</th><th>Date / Initials</th></tr></thead><tbody>
+    ${record.requiredFlights.map((r) => `<tr><td>${r.label}</td><td>${r.entries.map((e) => `${formatDate(e.date)} ${e.byName || ''}`).join('<br/>')}</td></tr>`).join('')}
+    </tbody></table>`;
+  return `
+    <h1>Cabin Attendant Line Training Record</h1>
+    <div class="meta">${name} · ${record.completedFlights} of ${record.minFlights} flights completed</div>
+    ${required}
+    <h2>Discussion List</h2>
+    <table><thead><tr><th>Discussion</th><th>Complete</th><th>Date / Initials</th><th>Comment</th></tr></thead><tbody>
+    ${record.discussion.map((d) => `<tr><td>${d.description}${d.notes ? `<br/>${d.notes.split('\n').join(', ')}` : ''}</td><td>${resultLabel[d.result] || ''}</td><td>${d.completedAt ? `${formatDate(d.completedAt)} ${d.signedOffByName || ''}` : ''}</td><td>${escapeText(d.comment)}</td></tr>`).join('')}
+    </tbody></table>`;
+}
+
 // ---- LOFT flight record (ArchivedFlights.jsx) ----
 export function buildLoftFlightHtml(f) {
   const isCa = f.traineeType === 'CABIN_ATTENDANT';
   const sector = f.sectorDetails || {};
+  // The duty sheet as flown: each heading with what it covers, ticked or not,
+  // and its comment.
+  const sheet = isCa ? f.caSheet : null;
+  const fleet = sheet?.fleet || f.traineeFleet;
+  const layout = sheet ? caSheetFor(fleet, { loftNo: sheet.loftNo, aircraft: sector.aircraft }) : null;
+  const dutyTable = !layout ? '' : `
+    <h2>${layout.title} - Flight ${sheet.loftNo || ''}${sheet.period ? ` (${sheet.period})` : ''}</h2>
+    <table><thead><tr><th>Required tasks</th><th>Completed</th><th>Comment</th></tr></thead><tbody>
+    ${layout.rows.map((r) => `<tr><td><strong>${r.label}</strong>${r.tasks.length ? `<br/>${r.tasks.join(', ')}` : ''}</td><td>${sheet.ticks?.[r.key] ? '✓' : ''}</td><td>${escapeText(sheet.comments?.[r.key])}</td></tr>`).join('')}
+    </tbody></table>`;
+  const required = DASH8_REQUIRED_ON_FLIGHT.filter(([key]) => sheet?.required?.[key]).map(([, label]) => label).join(', ');
   return `
     <h1>LOFT Flight Record</h1>
     <div class="meta">${f.firstName} ${f.lastName} · ${formatDate(f.date)}${!isCa ? ` · ${Number(f.hours)}h` : ''}</div>
     ${formLine('LOFT_FLIGHT_RECORD')}
     ${section('Flight details', isCa
-      ? [['Position', sector.position], ['Aircraft', sector.aircraft], ['Destination', sector.destination]]
+      ? [['LOFT #', sheet?.loftNo], ['Position', sector.position], ['Aircraft', [sector.aircraft, sector.rego].filter(Boolean).join(' ')], ['Destination', sector.destination], ['In-Flight Trainer', f.trainingCaptainName], ...(required ? [['Required flights covered', required]] : [])]
       : [['Route', sector.route], ['Approaches flown', (sector.approaches || []).map((a) => a.type).filter(Boolean).join(', ') || '—']])}
+    ${dutyTable}
     ${section('Debrief', isCa
       ? [['Other completed tasks', f.otherCompletedTasks], ['Development required', f.debriefComments], ['Homework', f.nextSortieNotes]]
       : [['Flight comments', f.debriefComments], ['LOFT performance rating', f.loftPerformanceRating], ['Next Flight', f.nextSortieNotes]])}

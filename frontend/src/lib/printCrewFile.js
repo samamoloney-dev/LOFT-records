@@ -19,7 +19,7 @@ import { ensureReferenceDocs } from './referenceDocs';
 import {
   buildCrewFileSummary, buildEpCheckHtml, buildCaLineCheckHtml, buildProficiencyCheckHtml,
   buildPilotLineCheckHtml, buildCtlFormHtml, buildCaptainInTrainingHtml, buildLandingAssessmentHtml,
-  buildUpgradeRecordHtml, buildGroundInstructorCheckHtml, buildPersonnelCompetencyCheckHtml, buildLoftFlightHtml,
+  buildUpgradeRecordHtml, buildGroundInstructorCheckHtml, buildPersonnelCompetencyCheckHtml, buildLoftFlightHtml, buildCaRecordHtml,
   buildSpecialistTrainingHtml,
 } from './printBuilders';
 
@@ -178,6 +178,12 @@ export async function printCrewFile(member, competencies) {
       safeGet(`/api/flights?traineeId=${traineeId}&archived=true`),
     ]);
     if (ctlData?.form && (ctlData.form.completedAt || ctlData.form.archived)) sections.push(buildCtlFormHtml(ctlData, member.type));
+    if (member.type === 'CABIN_ATTENDANT') {
+      // eslint-disable-next-line no-await-in-loop
+      const caRecord = await safeGet(`/api/ca-training/trainee/${traineeId}`);
+      // Only if something was recorded on it.
+      if (caRecord && (caRecord.completedFlights || caRecord.discussion.some((d) => d.result))) sections.push(buildCaRecordHtml(caRecord, member.name));
+    }
     if (landingData?.form && (landingData.form.completedAt || landingData.form.archived)) sections.push(buildLandingAssessmentHtml(landingData.form));
     // GET /api/flights?traineeId=X (unlike the cross-trainee archive
     // browse ArchivedFlights.jsx uses) doesn't join in firstName/lastName/

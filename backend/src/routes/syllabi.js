@@ -51,8 +51,8 @@ const createSchema = z.object({
 // standard ones. Returns how many of each were copied.
 async function copyStandardItems(client, syllabus) {
   const { rows } = await client.query(
-    `INSERT INTO syllabus_items (fleet, role_scope, phase, category, section, description, notes, required, syllabus_id)
-     SELECT fleet, role_scope, phase, category, section, description, notes, required, $2
+    `INSERT INTO syllabus_items (fleet, role_scope, phase, category, section, description, notes, required, sort_order, syllabus_id)
+     SELECT fleet, role_scope, phase, category, section, description, notes, required, sort_order, $2
      FROM syllabus_items WHERE fleet = $1 AND syllabus_id IS NULL
      RETURNING section`,
     [syllabus.fleet, syllabus.id],

@@ -7,6 +7,7 @@ const { listCrewWithCurrency } = require('./crew');
 const { daysUntil, localDateString } = require('../lib/currency');
 const { getRecentActivity } = require('../lib/activity');
 const { needsAttentionFor, groundSchoolSigned } = require('../lib/newStarter');
+const { headingsFor } = require('../lib/caLineTraining');
 
 const router = express.Router();
 
@@ -203,24 +204,14 @@ router.get('/summary', async (req, res) => {
        WHERE t.archived = false
        GROUP BY t.id`,
     ),
-    // Flight count + required-tasks sign-off fraction (cabin crew) - each
-    // flight carries its own copy of the required tasks (see migration
-    // 0007's flight_syllabus_progress comment and syllabus.js's GET
-    // /flight/:flightId, which is the source of truth this mirrors), so
-    // the total is the applicable item count times how many flights
-    // they've logged, not just however many progress rows happen to
-    // exist yet (most items have none until actually signed).
+    // Flight count and ticked duty-sheet headings (cabin crew). Every flight
+    // has its own sheet, so the total is headings per sheet times flights.
     pool.query(
-      `SELECT t.id AS trainee_id,
-              COUNT(DISTINCT f.id)::int AS flight_count,
-              COUNT(DISTINCT si.id)::int AS items_per_flight,
-              COUNT(fsp.syllabus_item_id) FILTER (WHERE fsp.completed_at IS NOT NULL)::int AS loft_complete
+      `SELECT t.id AS trainee_id, t.fleet,
+              COUNT(f.id)::int AS flight_count,
+              COALESCE(SUM((SELECT COUNT(*) FROM jsonb_object_keys(COALESCE(f.ca_sheet->'ticks', '{}'::jsonb)))), 0)::int AS loft_complete
        FROM trainees t
        LEFT JOIN flights f ON f.trainee_id = t.id AND f.archived = false
-       LEFT JOIN syllabus_items si ON si.fleet = t.fleet AND si.section = 'SYLLABUS'
-         AND si.syllabus_id IS NOT DISTINCT FROM t.syllabus_id
-         AND (si.role_scope = 'BOTH' OR si.role_scope = (CASE t.role WHEN 'CAPTAIN' THEN 'CAPTAIN_ONLY' WHEN 'FIRST_OFFICER' THEN 'FO_ONLY' ELSE 'BOTH' END)::role_scope)
-       LEFT JOIN flight_syllabus_progress fsp ON fsp.flight_id = f.id AND fsp.syllabus_item_id = si.id
        WHERE t.archived = false AND t.type = 'CABIN_ATTENDANT'
        GROUP BY t.id`,
     ),
@@ -535,12 +526,12 @@ router.get('/summary', async (req, res) => {
       const gs = gsByTrainee[t.id] || { complete: 0, total: 0 };
       return { ...base, phase: t.phase, groundSchoolComplete: gs.complete, groundSchoolTotal: gs.total };
     }
-    const ca = caByTrainee[t.id] || { flight_count: 0, items_per_flight: 0, loft_complete: 0 };
+    const ca = caByTrainee[t.id] || { flight_count: 0, loft_complete: 0 };
     return {
       ...base,
       flightCount: ca.flight_count,
       loftComplete: ca.loft_complete,
-      loftTotal: ca.flight_count * ca.items_per_flight,
+      loftTotal: ca.flight_count * Object.keys(headingsFor(t.fleet)).length,
     };
   });
 

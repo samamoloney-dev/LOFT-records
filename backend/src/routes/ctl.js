@@ -9,6 +9,7 @@ const { logAction } = require('../lib/audit');
 const { localDateString } = require('../lib/currency');
 const { NTS_MARKERS } = require('../../db/phase4-items');
 const { FLEET_TO_AIRCRAFT_TYPE } = require('./crew');
+const { loadCaRecord } = require('../lib/caLineTraining');
 
 const router = express.Router();
 
@@ -47,6 +48,26 @@ async function assertTraineeVisible(req, res, traineeId) {
 function canAssessCheckToLine(user, trainee) {
   if (trainee.type !== 'CABIN_ATTENDANT') return true;
   return isAdmin(user) || user.role === 'CA_CHECKER' || user.role === 'CA_MANAGER';
+}
+
+// The last line of the cabin attendant checklist is the recommendation itself.
+const CA_RECOMMENDATION = 'Satisfactorily completed all items of the training record and discussion list; recommended for a Check to Line';
+const OVERRIDE_ROLES = ['HOTC', 'HOFO'];
+
+// What still stands between this trainee and Check to Line. Nothing for pilots,
+// or once HOTC or HOFO have overridden it.
+async function caShortfall(trainee) {
+  if (trainee.type !== 'CABIN_ATTENDANT') return [];
+  const { rows } = await pool.query('SELECT override_at FROM check_to_line_forms WHERE trainee_id = $1', [trainee.id]);
+  if (rows[0]?.override_at) return [];
+  return (await loadCaRecord(trainee)).missing;
+}
+
+function shortfallError(res, missing) {
+  return res.status(409).json({
+    error: `The line training record is not complete. ${missing.join('. ')}. HOTC or HOFO can override this with a reason.`,
+    missing,
+  });
 }
 
 // Archive view - browses archived Check to Line forms across all trainees,
@@ -89,6 +110,7 @@ router.get('/:traineeId', async (req, res) => {
     form: formRows[0] ? rowToCamel(formRows[0]) : null,
     items: itemRows.map(rowToCamel),
     ntsMarkers: NTS_MARKERS,
+    ...(trainee.type === 'CABIN_ATTENDANT' ? { missing: (await loadCaRecord(trainee)).missing } : {}),
   });
 });
 
@@ -101,6 +123,8 @@ const upsertSchema = z.object({
   overallScore: z.number().int().min(1).max(5).nullable().optional(),
   assessorSignature: z.string().nullable().optional(),
   candidateSignature: z.string().nullable().optional(),
+  assessorSignatureAt: z.iso.datetime().nullable().optional(),
+  candidateSignatureAt: z.iso.datetime().nullable().optional(),
   assignedTo: z.string().uuid().nullable().optional(),
 });
 
@@ -125,6 +149,11 @@ router.put('/:traineeId', async (req, res) => {
   const existingAssignedTo = existingCtlRows[0]?.assigned_to || null;
   if (existingAssignedTo && existingAssignedTo !== req.user.id && !isAdmin(req.user)) {
     return res.status(403).json({ error: 'Only the assigned examiner can complete and sign this check' });
+  }
+
+  if (d.overallResult === 'PASS' || d.assessmentItems?.[CA_RECOMMENDATION] === true) {
+    const missing = await caShortfall(trainee);
+    if (missing.length) return shortfallError(res, missing);
   }
 
   // Distinguish "assignedTo not sent, leave as-is" from "assignedTo: null,
@@ -177,9 +206,40 @@ router.put('/:traineeId', async (req, res) => {
     ],
   );
 
+  if (d.assessorSignatureAt !== undefined || d.candidateSignatureAt !== undefined) {
+    const { rows: stamped } = await pool.query(
+      `UPDATE check_to_line_forms SET assessor_signature_at = COALESCE($2, assessor_signature_at),
+         candidate_signature_at = COALESCE($3, candidate_signature_at) WHERE trainee_id = $1 RETURNING *`,
+      [trainee.id, d.assessorSignatureAt ?? null, d.candidateSignatureAt ?? null],
+    );
+    rows[0] = stamped[0];
+  }
+
   const form = rowToCamel(rows[0]);
   await logAction({ userId: req.user.id, action: 'UPDATE', targetTable: 'check_to_line_forms', targetId: form.id });
   res.json(form);
+});
+
+router.post('/:traineeId/override', async (req, res) => {
+  const trainee = await assertTraineeVisible(req, res, req.params.traineeId);
+  if (!trainee) return;
+  if (!OVERRIDE_ROLES.includes(req.user.role)) return res.status(403).json({ error: 'Only HOTC or HOFO can override this' });
+  if (trainee.type !== 'CABIN_ATTENDANT') return res.status(400).json({ error: 'Only cabin attendant Check to Line has this hold' });
+  const reason = String(req.body?.reason || '').trim();
+  if (!reason) return res.status(400).json({ error: 'Give the reason for the override' });
+
+  const { rows } = await pool.query(
+    `INSERT INTO check_to_line_forms (trainee_id, fleet, override_reason, override_by_name, override_at)
+     VALUES ($1, $2, $3, $4, now())
+     ON CONFLICT (trainee_id) DO UPDATE SET override_reason = $3, override_by_name = $4, override_at = now()
+     RETURNING *`,
+    [trainee.id, trainee.fleet, reason, req.user.name],
+  );
+  await logAction({
+    userId: req.user.id, action: 'UPDATE', targetTable: 'check_to_line_forms', targetId: rows[0].id,
+    description: `Overrode the Check to Line hold for ${trainee.firstName} ${trainee.lastName}: ${reason}`,
+  });
+  res.json(rowToCamel(rows[0]));
 });
 
 router.post('/:traineeId/complete', async (req, res) => {
@@ -213,6 +273,12 @@ router.post('/:traineeId/complete', async (req, res) => {
     // Compared as Perth calendar days: the stored noon-Perth instant is still ahead
     // of "now" for the first hours of the same Perth day.
     if (Number.isNaN(completedAt.getTime()) || String(req.body.completedDate) > localDateString()) return res.status(400).json({ error: 'completedDate must be a valid date that is not in the future' });
+  }
+  // A date given by an admin records a check already conducted on paper, so the
+  // record in the app doesn't hold it back.
+  if (req.body?.completedDate === undefined) {
+    const missing = await caShortfall(trainee);
+    if (missing.length) return shortfallError(res, missing);
   }
   const { rows: updatedRows } = await pool.query(
     'UPDATE check_to_line_forms SET completed_at = $2 WHERE id = $1 RETURNING *',

@@ -44,7 +44,7 @@ function roleScopeFor(traineeRole) {
 // bucket (syllabus_id IS NULL).
 router.get('/items', requireRole(...ADMIN_ROLES, 'CA_MANAGER'), async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT * FROM syllabus_items WHERE syllabus_id IS NOT DISTINCT FROM $1 ORDER BY fleet ASC, section ASC, category ASC, phase ASC, description ASC',
+    'SELECT * FROM syllabus_items WHERE syllabus_id IS NOT DISTINCT FROM $1 ORDER BY fleet ASC, section ASC, category ASC, phase ASC, sort_order ASC NULLS LAST, description ASC',
     [req.query.syllabusId || null],
   );
   const items = rows.map(rowToCamel);

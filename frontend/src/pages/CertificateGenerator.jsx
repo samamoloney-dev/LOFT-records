@@ -6,10 +6,13 @@ import { perthToday } from '../lib/localDate';
 import { DateInput } from '../components/DateInput';
 
 const todayIso = () => perthToday();
+const OTHER = 'OTHER';
+const GROUPS = [['PILOT', 'Pilots'], ['CABIN_ATTENDANT', 'Cabin crew']];
 
 // Standalone certificate tool, matching the operator's Skippers paper
-// certificate template - name, tick whichever course(s) were completed,
-// set the validity dates, print. Deliberately manual/decoupled from any
+// certificate template - pick the crew member (or type another name), tick
+// whichever course(s) were completed, set the validity dates, then print it or
+// file it on their profile. Deliberately manual/decoupled from any
 // specific check record (unlike an earlier version of this that derived
 // everything from a completed Emergency Procedures/Life Jacket/Smoke &
 // Fire/F100 Slide check) - the operator asked for the simpler version,
@@ -19,7 +22,12 @@ const todayIso = () => perthToday();
 // rather than fixed in source.
 export function CertificateGenerator() {
   const [checklist, setChecklist] = useState([]);
-  const [name, setName] = useState('');
+  const [people, setPeople] = useState([]);
+  // A crew member's id, OTHER to type a name, or nothing chosen yet.
+  const [chosen, setChosen] = useState('');
+  const [typedName, setTypedName] = useState('');
+  const [saved, setSaved] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [ticked, setTicked] = useState([]);
   const [validFrom, setValidFrom] = useState(todayIso());
   const [validTo, setValidTo] = useState('');
@@ -34,7 +42,24 @@ export function CertificateGenerator() {
 
   useEffect(() => {
     api.get('/api/certificate-checklist').then(setChecklist).catch((e) => setError(e.message));
+    api.get('/api/certificate-checklist/people').then(setPeople).catch((e) => setError(e.message));
   }, []);
+
+  const person = people.find((p) => p.id === chosen);
+  const name = chosen === OTHER ? typedName : person?.name || '';
+  // The saved notice belongs to what was on screen when it was saved.
+  useEffect(() => { setSaved(null); }, [chosen, ticked, validFrom, validTo, noExpiry, assessorName]);
+
+  async function saveToProfile() {
+    setError(null);
+    setSaving(true);
+    try {
+      const { crewName } = await api.post('/api/certificate-checklist/file', {
+        crewMemberId: person.id, itemIds: ticked, validFrom, validTo: noExpiry || !validTo ? null : validTo, assessorName,
+      });
+      setSaved(`Saved to ${crewName}'s Documents tab.`);
+    } catch (err) { setError(err.message); } finally { setSaving(false); }
+  }
 
   function toggle(id) {
     setTicked((t) => (t.includes(id) ? t.filter((k) => k !== id) : [...t, id]));
@@ -60,7 +85,21 @@ export function CertificateGenerator() {
       </div>
       {error && <div className="error-text">{error}</div>}
       <form className="card" onSubmit={generate}>
-        <div className="field"><label>Name</label><input value={name} onChange={(e) => setName(e.target.value)} required /></div>
+        <div className="field">
+          <label htmlFor="certificate-name">Name</label>
+          <select id="certificate-name" value={chosen} onChange={(e) => setChosen(e.target.value)} required>
+            <option value="">Choose a crew member</option>
+            {GROUPS.map(([type, label]) => (
+              <optgroup key={type} label={label}>
+                {people.filter((p) => p.type === type).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </optgroup>
+            ))}
+            <option value={OTHER}>Someone else (type the name)</option>
+          </select>
+          {chosen === OTHER && (
+            <input style={{ marginTop: 6 }} value={typedName} onChange={(e) => setTypedName(e.target.value)} placeholder="Name on the certificate" aria-label="Name on the certificate" required />
+          )}
+        </div>
         <div className="field">
           <label>Course(s) completed</label>
           {checklist.length === 0 && <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Loading checklist…</div>}
@@ -88,7 +127,11 @@ export function CertificateGenerator() {
           </div>
         </div>
         <div className="field"><label>Assessor name</label><input value={assessorName} onChange={(e) => setAssessorName(e.target.value)} /></div>
-        <button type="submit" className="primary" disabled={!name.trim() || ticked.length === 0}>Generate Certificate</button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="submit" className="primary" disabled={!name.trim() || ticked.length === 0}>Generate Certificate</button>
+          <button type="button" disabled={!person || ticked.length === 0 || !validFrom || saving || !!saved} onClick={saveToProfile}>Save to their profile</button>
+          {saved && <span role="status" style={{ fontSize: 13 }}>{saved}</span>}
+        </div>
       </form>
     </div>
   );

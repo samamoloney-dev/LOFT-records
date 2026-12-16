@@ -61,7 +61,9 @@ function PlannedChecksSection() {
       api.get('/api/coordinator/ground').catch(notGrouped('Ground sessions', { sessions: [], courses: {}, groups: {} })),
     ]).then(([planned, coordinator, groundPlan]) => {
       setRows(planned);
-      setVisits(coordinator.visits.filter((v) => v.source === 'accepted'));
+      // Accepted visits, and pairs entered by hand on crew profiles (shown as one
+      // visit when they are on the same day with the same instructor - see below).
+      setVisits(coordinator.visits.filter((v) => v.source === 'accepted' || v.source === 'planned'));
       setGround({ ...groundPlan, sessions: groundPlan.sessions.filter((s) => s.source === 'accepted') });
       setLoaded(true);
     }).catch((e) => setError(e.message));
@@ -188,13 +190,21 @@ function PlannedChecksSection() {
     && r.plannedDate === visit.day2 && (r.checkKey === 'ipc' || r.checkKey === 'proficiencyCheck'));
   const sessionRowsFor = (session, person) => rows.filter((r) => r.crewMemberId === person.crewMemberId
     && r.plannedDate === session.day && r.checkKey === session.course);
+  // Two pilots of a type sent to the sim on the same day by the same instructor are
+  // one visit, even though nobody suggested it. A different instructor, or one
+  // pilot on their own, stays as ordinary planned dates.
+  const pairedByHand = (v) => {
+    const pilotRows = v.pilots.map((p) => rowsFor(v, p)).filter((r) => r.length > 0);
+    return pilotRows.length >= 2 && new Set(pilotRows.flat().map((r) => r.assignedTo || '')).size === 1;
+  };
+  const shownVisits = visits.filter((v) => v.source === 'accepted' || pairedByHand(v));
   const grouped = new Set([
-    ...visits.flatMap((v) => v.pilots.flatMap((p) => rowsFor(v, p))),
+    ...shownVisits.flatMap((v) => v.pilots.flatMap((p) => rowsFor(v, p))),
     ...ground.sessions.flatMap((s) => s.people.flatMap((p) => sessionRowsFor(s, p))),
   ]);
   // Closest first: a visit by its first day, anything else by its date.
   const entries = [
-    ...visits.map((visit) => ({ date: visit.day1, visit })),
+    ...shownVisits.map((visit) => ({ date: visit.day1, visit })),
     ...ground.sessions.map((session) => ({ date: session.day, session })),
     ...rows.filter((r) => !grouped.has(r)).map((row) => ({ date: row.plannedDate, row })),
   ].sort((a, b) => a.date.localeCompare(b.date));
@@ -265,13 +275,14 @@ function PlannedChecksSection() {
           );
         }
         return visit ? (
-        <div key={visit.id} className="card">
+        <div key={visit.id || `${visit.fleet}-${visit.day2}`} className="card">
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <strong style={{ fontSize: 14 }}>{longDay(visit.day1)} and {longDay(visit.day2)}</strong>
+            <strong style={{ fontSize: 14 }}>{visit.source === 'planned' ? `Check day ${longDay(visit.day2)}` : `${longDay(visit.day1)} and ${longDay(visit.day2)}`}</strong>
             <span className="badge">{formatFleet(visit.fleet)} sim</span>
             {visit.flags.map((f) => <span key={f} className="badge warn">{FLAG_TEXT[f]}</span>)}
-            <button type="button" className="btn quiet danger" style={{ marginLeft: 'auto' }} onClick={() => removeVisit(visit)}>Remove visit</button>
+            {visit.source === 'accepted' && <button type="button" className="btn quiet danger" style={{ marginLeft: 'auto' }} onClick={() => removeVisit(visit)}>Remove visit</button>}
           </div>
+          {visit.source === 'planned' && <div style={muted}>One visit: planned by hand on each pilot's profile, same day and same instructor. Change a date or instructor on a pilot below and it leaves the visit.</div>}
           {visit.acceptedByName && <div style={muted}>Saved by {visit.acceptedByName}</div>}
           {visit.pilots.map((p) => (
             <div key={p.crewMemberId} style={{ borderTop: '0.5px solid var(--border)', marginTop: 8, paddingTop: 8 }}>
@@ -281,7 +292,7 @@ function PlannedChecksSection() {
                 {p.late && <span className="badge fail" style={{ marginLeft: 6 }}>After latest date</span>}
                 {p.afterLastDay && <span className="badge fail" style={{ marginLeft: 6 }}>After their last day</span>}
               </div>
-              {rowsFor(visit, p).map((r) => <div key={r.checkKey}>{controls(r, { withDate: false })}</div>)}
+              {rowsFor(visit, p).map((r) => <div key={r.checkKey}>{controls(r, { withDate: visit.source === 'planned' })}</div>)}
               {rowsFor(visit, p).length === 0 && <div style={muted}>No planned date on their profile (cleared, or the check form has been created).</div>}
             </div>
           ))}

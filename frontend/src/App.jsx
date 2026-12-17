@@ -27,6 +27,9 @@ import { FsUpgrades } from './pages/FsUpgrades';
 import { useAssignedChecks, refreshAssignedChecks } from './lib/assignedChecks';
 import { AppTabs } from './components/AppTabs';
 import { InstallHint } from './components/InstallHint';
+import { OfflineBar } from './components/OfflineBar';
+import { prepareOffline } from './lib/offlinePrepare';
+import { getOfflineState } from './lib/offline';
 
 const ADMIN_ROLES = ['HOTC', 'HOFO', 'FLIGHT_OPS_ADMIN', 'ALTERNATE'];
 // Every staff role - meeting minutes is for the whole operation, trainees
@@ -88,6 +91,17 @@ function Shell({ children }) {
   const assignedChecks = useAssignedChecks();
   const checksAlertCount = useChecksAlertCount(user.role) + assignedChecks.total;
   useEffect(() => { refreshAssignedChecks(); }, [location.pathname]);
+  // Cabin attendant records are saved on the phone a little after opening the
+  // app, and again if the copy is more than half an hour old, so they open
+  // without signal (see lib/offline.js).
+  useEffect(() => {
+    if (user.role === 'TRAINEE') return undefined;
+    const timer = setTimeout(() => {
+      const saved = getOfflineState().prepared;
+      if (!saved || Date.now() - saved.at > 30 * 60 * 1000) prepareOffline();
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [user.id, user.role]);
 
   // One list drives both the desktop sidebar links and the phone's bottom tab
   // bar (AppTabs), so the two can never drift apart.
@@ -141,6 +155,7 @@ function Shell({ children }) {
       </div>
       <main className="main-content">
         <InstallHint />
+        <OfflineBar />
         {user.role !== 'TRAINEE' && <OverdueCheckAlert />}
         <ViewOnlyNotice user={user} />
         {user.role !== 'TRAINEE' && <MeetingMinutesAlert />}

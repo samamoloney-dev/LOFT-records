@@ -2,6 +2,7 @@
 // Flights (Dash 8) and the Discussion List, plus what is still to be done.
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
+import { hasPendingFor } from '../lib/offline';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../lib/format';
 import { TrainerPicker } from '../components/TrainerPicker';
@@ -20,9 +21,16 @@ const RECORD_ROLES = [
 function useCaRecord(traineeId, refreshKey) {
   const [record, setRecord] = useState(null);
   const [error, setError] = useState(null);
+  const [syncs, setSyncs] = useState(0);
   useEffect(() => {
     api.get(`/api/ca-training/trainee/${traineeId}`).then(setRecord).catch((e) => setError(e.message));
-  }, [traineeId, refreshKey]);
+  }, [traineeId, refreshKey, syncs]);
+  // Changes filled in without signal have just been sent: show the real record.
+  useEffect(() => {
+    const onSynced = () => setSyncs((n) => n + 1);
+    window.addEventListener('loft:offline-synced', onSynced);
+    return () => window.removeEventListener('loft:offline-synced', onSynced);
+  }, []);
   return { record, setRecord, error, setError };
 }
 
@@ -36,6 +44,11 @@ export function CaProgress({ traineeId, refreshKey }) {
       <div style={{ fontWeight: 500, marginBottom: 6 }}>
         {record.completedFlights} of {record.minFlights} flights completed (minimum)
       </div>
+      {hasPendingFor(traineeId) && (
+        <div style={{ fontSize: 12, color: 'var(--text-warning)', marginBottom: 4 }}>
+          Changes made without signal are still waiting to send, so this list is not up to date yet.
+        </div>
+      )}
       {record.missing.length === 0 ? (
         <div style={{ fontSize: 13, color: 'var(--text-success)' }}>Everything is done. Ready for Check to Line.</div>
       ) : (

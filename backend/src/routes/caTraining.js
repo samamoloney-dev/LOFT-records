@@ -129,6 +129,9 @@ const discussionSchema = z.object({
   result: z.enum(['SATISFACTORY', 'UNSATISFACTORY', 'NA']).nullable().optional(),
   comment: z.string().max(4000).nullable().optional(),
   signedOffBy: z.string().uuid().optional(),
+  // When the answer was really given. A phone that was offline sends this when
+  // it reconnects; see below for how far it is trusted.
+  answeredAt: z.iso.datetime().optional(),
 });
 
 router.put('/trainee/:traineeId/discussion/:itemId', requireRole(...FLIGHT_CREATOR_ROLES), async (req, res) => {
@@ -151,21 +154,29 @@ router.put('/trainee/:traineeId/discussion/:itemId', requireRole(...FLIGHT_CREAT
   // date and initials alone.
   const hasResult = d.result !== undefined;
   const hasComment = d.comment !== undefined;
+  // The date of an answer filled in without signal is the day it was given, not
+  // the day it reached the server. A phone's clock can be wrong, so it is never
+  // allowed to put a date in the future (or later than the server's own), and
+  // the audit log says the entry came in late.
+  const now = new Date();
+  const claimed = d.answeredAt ? new Date(d.answeredAt) : null;
+  const answeredAt = claimed && claimed < now ? claimed : now;
+  const lateEntry = claimed && now - claimed > 5 * 60 * 1000;
   await pool.query(
     `INSERT INTO syllabus_progress (trainee_id, syllabus_item_id, result, comment, completed_at, signed_off_by, signed_off_by_name)
-     VALUES ($1, $2, $3::text, $4, CASE WHEN $3::text IS NULL THEN NULL ELSE now() END,
+     VALUES ($1, $2, $3::text, $4, CASE WHEN $3::text IS NULL THEN NULL ELSE $9::timestamptz END,
              CASE WHEN $3::text IS NULL THEN NULL ELSE $5::uuid END, CASE WHEN $3::text IS NULL THEN NULL ELSE $6 END)
      ON CONFLICT (trainee_id, syllabus_item_id) DO UPDATE SET
        result = CASE WHEN $7 THEN $3::text ELSE syllabus_progress.result END,
        comment = CASE WHEN $8 THEN $4 ELSE syllabus_progress.comment END,
-       completed_at = CASE WHEN NOT $7 THEN syllabus_progress.completed_at WHEN $3::text IS NULL THEN NULL ELSE now() END,
+       completed_at = CASE WHEN NOT $7 THEN syllabus_progress.completed_at WHEN $3::text IS NULL THEN NULL ELSE $9::timestamptz END,
        signed_off_by = CASE WHEN NOT $7 THEN syllabus_progress.signed_off_by WHEN $3::text IS NULL THEN NULL ELSE $5::uuid END,
        signed_off_by_name = CASE WHEN NOT $7 THEN syllabus_progress.signed_off_by_name WHEN $3::text IS NULL THEN NULL ELSE $6 END`,
-    [trainee.id, req.params.itemId, d.result ?? null, d.comment?.trim() ? d.comment : null, signer.id, signer.name, hasResult, hasComment],
+    [trainee.id, req.params.itemId, d.result ?? null, d.comment?.trim() ? d.comment : null, signer.id, signer.name, hasResult, hasComment, answeredAt.toISOString()],
   );
   await logAction({
     userId: req.user.id, action: 'UPDATE', targetTable: 'syllabus_progress', targetId: trainee.id,
-    description: `Discussion list "${itemRows[0].description}" for ${trainee.firstName} ${trainee.lastName}`,
+    description: `Discussion list "${itemRows[0].description}" for ${trainee.firstName} ${trainee.lastName}${lateEntry ? ` (filled in offline at ${answeredAt.toISOString()}, sent later)` : ''}`,
   });
   res.json(await loadCaRecord(trainee));
 });

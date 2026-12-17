@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { formatFleet, formatTraineeRole } from '../lib/format';
 import { SyllabusPicker } from '../components/SyllabusPicker';
+import { OfflineReady } from '../components/OfflineBar';
 
 const FLEETS = ['DASH_8', 'FOKKER_100', 'METRO_23', 'CA_DASH_8', 'CA_FOKKER_100'];
 const TYPES = ['PILOT', 'CABIN_ATTENDANT'];
@@ -104,6 +105,8 @@ export function Trainees() {
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Active trainees</div>
         {isAdmin && <button onClick={() => { setShowForm((v) => !v); resetForm(); }}>{showForm ? 'Cancel' : 'Add trainee'}</button>}
       </div>
+
+      {trainees.some((t) => t.type === 'CABIN_ATTENDANT') && <OfflineReady />}
 
       {showForm && isAdmin && (
         <form className="card" onSubmit={handleCreate}>

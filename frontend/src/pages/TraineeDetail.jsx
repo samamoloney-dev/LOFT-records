@@ -314,6 +314,11 @@ export function TraineeDetail() {
   }
 
   useEffect(load, [id]);
+  // Changes filled in without signal have just been sent: show the real flights.
+  useEffect(() => {
+    window.addEventListener('loft:offline-synced', load);
+    return () => window.removeEventListener('loft:offline-synced', load);
+  }, [id]);
 
   useEffect(() => {
     setGroundSchoolItems(null);

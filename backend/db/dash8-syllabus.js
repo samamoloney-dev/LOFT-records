@@ -36,8 +36,6 @@ const items = [
   ...splitItem('Flight and Maintenance Log', 'Flight Log', 1, 3),
   ...splitItem('Flight and Maintenance Log', 'Certificate of Release to Service', 1, 3),
   ...splitItem('Flight and Maintenance Log', 'Maintenance Log', 1, 3),
-  ...splitItem('Flight and Maintenance Log', 'Deferred Defect Log (& recording of MEL/CDL)', 1, 3),
-  ...splitItem('Flight and Maintenance Log', 'Pilot Authorised Maintenance', 1, 3),
 
   // RTOW/RLW & TOLD Cards
   ...splitItem('RTOW/RLW & TOLD Cards', 'RTOW Chart Types & Contents', 1, 2),
@@ -64,12 +62,13 @@ const items = [
   item('Pre-Departure', CAPTAIN_ONLY, 1, 'Cockpit Setup', 'Captain only'),
   item('Pre-Departure', BOTH, 1, 'Flight Crew Oxygen Mask'),
   item('Pre-Departure', BOTH, 1, 'GPU/APU Usage'),
+  item('Pre-Departure', BOTH, 3, 'Fuel Automatic Shut Off System Test'),
   item('Pre-Departure', BOTH, 1, 'Fuel Reconciliation'),
   item('Pre-Departure', BOTH, 1, 'Checklist Use'),
   item('Pre-Departure', FO_ONLY, 1, 'FO Pre-Start Procedures', 'FO only'),
   item('Pre-Departure', BOTH, 1, 'APU Start'),
   item('Pre-Departure', CAPTAIN_ONLY, 1, 'GPU Start', 'Captain only'),
-  item('Pre-Departure', CAPTAIN_ONLY, 2, 'Battery Start', 'Captain only'),
+  item('Pre-Departure', BOTH, 2, 'Battery Start'),
   item('Pre-Departure', BOTH, 3, 'Single Engine Turn Around'),
   item('Pre-Departure', BOTH, 1, 'COBT / TOBT Compliance'),
   item('Pre-Departure', BOTH, 2, 'TEM Crew Briefing'),
@@ -236,7 +235,7 @@ const items = [
   item('Jeppesen and IPC Knowledge', BOTH, 3, 'What does ADS-B stand for & how do we use it?', null, DISCUSSION),
   item('Jeppesen and IPC Knowledge', BOTH, 3, 'Describe RNP during the enroute, terminal & approach phases.', null, DISCUSSION),
   item('Jeppesen and IPC Knowledge', BOTH, 3, 'On approach charts, why do some waypoints have a circling around them?', null, DISCUSSION),
-  item('Jeppesen and IPC Knowledge', BOTH, 3, 'What is the lowest cloud and visibility ceiling for take-off from Perth? From site? What addition considerations should the crew make? Departure Alternate', null, DISCUSSION),
+  item('Jeppesen and IPC Knowledge', BOTH, 3, 'What is the lowest cloud and visibility ceiling for take-off from Perth? From site? What additional considerations should the crew make? Departure Alternate', null, DISCUSSION),
 
   // Line Training Discussion Items - Performance
   item('Performance', BOTH, 3, 'What is the max downwind for a take-off and landing?', null, DISCUSSION),

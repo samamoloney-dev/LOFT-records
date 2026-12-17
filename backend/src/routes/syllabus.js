@@ -28,6 +28,11 @@ function canAccessTraineeRecordFull(req, trainee) {
   return true;
 }
 
+// Pilot items follow the order of the paper record (sort_order, set when the
+// record was transcribed); anything added since has none and comes last.
+// Cabin crew keep their own ordering.
+const PILOT_ORDER = 'sort_order ASC NULLS LAST, category ASC, description ASC';
+
 function roleScopeFor(traineeRole) {
   return traineeRole === 'CAPTAIN' ? 'CAPTAIN_ONLY' : traineeRole === 'FIRST_OFFICER' ? 'FO_ONLY' : 'BOTH';
 }
@@ -227,7 +232,7 @@ router.get('/flight/:flightId', async (req, res) => {
     `SELECT * FROM syllabus_items
      WHERE fleet = $1 AND syllabus_id IS NOT DISTINCT FROM $2 AND section = 'SYLLABUS' AND (role_scope = 'BOTH' OR role_scope = $3)
        AND ($4::int IS NULL OR phase = $4) AND NOT retired
-     ORDER BY category ASC, description ASC`,
+     ORDER BY ${isPilot ? PILOT_ORDER : 'category ASC, description ASC'}`,
     [trainee.fleet, trainee.syllabusId, scope, isPilot ? trainee.phase : null],
   );
 
@@ -315,7 +320,7 @@ router.get('/trainee/:traineeId', async (req, res) => {
     `SELECT * FROM syllabus_items
      WHERE fleet = $1 AND syllabus_id IS NOT DISTINCT FROM $2 AND (role_scope = 'BOTH' OR role_scope = $3)
        AND (NOT retired OR EXISTS (SELECT 1 FROM syllabus_progress p WHERE p.syllabus_item_id = syllabus_items.id AND p.trainee_id = $4))
-     ORDER BY section ASC, category ASC, phase ASC, sort_order ASC NULLS LAST, description ASC`,
+     ORDER BY section ASC, ${trainee.type === 'PILOT' ? 'phase ASC, ' + PILOT_ORDER : 'category ASC, phase ASC, sort_order ASC NULLS LAST, description ASC'}`,
     [trainee.fleet, trainee.syllabusId, scope, trainee.id],
   );
 
@@ -459,7 +464,7 @@ router.post('/trainee/:traineeId/phase-completions/:phase/complete', requireRole
     `SELECT si.id FROM syllabus_items si
      LEFT JOIN syllabus_progress sp ON sp.syllabus_item_id = si.id AND sp.trainee_id = $1
      WHERE si.fleet = $2 AND si.syllabus_id IS NOT DISTINCT FROM $3 AND (si.role_scope = 'BOTH' OR si.role_scope = $4)
-       AND si.phase = $5 AND si.required = true AND sp.completed_at IS NULL`,
+       AND si.phase = $5 AND si.required = true AND sp.completed_at IS NULL AND NOT si.retired`,
     [trainee.id, trainee.fleet, trainee.syllabusId, scope, phase],
   );
   if (outstandingRows.length > 0) {

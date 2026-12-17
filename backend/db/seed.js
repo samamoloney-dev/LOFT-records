@@ -51,21 +51,22 @@ async function main() {
     if (rows[0]) trainees.push(rows[0]);
   }
 
+  // Position in each file is the order of the paper record.
   const allSyllabusSeeds = [
-    ...dash8Syllabus.map((s) => ({ ...s, fleet: 'DASH_8' })),
-    ...metro23Syllabus.map((s) => ({ ...s, fleet: 'METRO_23' })),
-    ...f100Syllabus.map((s) => ({ ...s, fleet: 'FOKKER_100' })),
+    ...dash8Syllabus.map((s, i) => ({ ...s, fleet: 'DASH_8', sortOrder: i + 1 })),
+    ...metro23Syllabus.map((s, i) => ({ ...s, fleet: 'METRO_23', sortOrder: i + 1 })),
+    ...f100Syllabus.map((s, i) => ({ ...s, fleet: 'FOKKER_100', sortOrder: i + 1 })),
   ];
 
   for (const s of allSyllabusSeeds) {
     await pool.query(
-      `INSERT INTO syllabus_items (fleet, role_scope, phase, category, section, description, notes, required)
-       SELECT $1, $2, $3, $4, $5, $6, $7, $8
+      `INSERT INTO syllabus_items (fleet, role_scope, phase, category, section, description, notes, required, sort_order)
+       SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9
        WHERE NOT EXISTS (
          SELECT 1 FROM syllabus_items
          WHERE fleet = $1 AND role_scope = $2 AND phase = $3 AND category = $4 AND description = $6
        )`,
-      [s.fleet, s.roleScope, s.phase, s.category, s.section, s.description, s.notes || null, s.required ?? true],
+      [s.fleet, s.roleScope, s.phase, s.category, s.section, s.description, s.notes || null, s.required ?? true, s.sortOrder],
     );
   }
 

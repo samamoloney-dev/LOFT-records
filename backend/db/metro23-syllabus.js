@@ -136,6 +136,7 @@ const items = [
   item('Destination Procedure', BOTH, 1, 'Shutdown'),
   item('Destination Procedure', BOTH, 2, 'Radio Contact Procedure', 'Inbound and Outbound'),
   item('Destination Procedure', BOTH, 2, 'Dangerous Goods Challenge'),
+  item('Destination Procedure', BOTH, 3, 'RPT Requirements'),
   item('Destination Procedure', BOTH, 3, 'Turn-around Duties'),
 
   // All Flight Phases
@@ -150,19 +151,6 @@ const items = [
   item('All Flight Phases', BOTH, 3, 'Pilot Incapacitation', 'Demonstrate & or Discuss'),
   item('All Flight Phases', BOTH, 3, 'CRM Handling Over Assertive Crew'),
   item('All Flight Phases', BOTH, 3, 'CRM Handling Submissive Crew'),
-
-  // Fuel Policy
-  item('Fuel Policy', BOTH, 2, 'Taxi Fuel'),
-  item('Fuel Policy', BOTH, 2, 'Destination Fuel'),
-  item('Fuel Policy', BOTH, 2, 'Contingency Fuel'),
-  item('Fuel Policy', BOTH, 2, 'Alternate'),
-  item('Fuel Policy', BOTH, 2, 'Final Reserve'),
-  item('Fuel Policy', BOTH, 2, 'Additional'),
-  item('Fuel Policy', BOTH, 2, 'Holding'),
-  item('Fuel Policy', BOTH, 2, 'Single Engine Operation'),
-  item('Fuel Policy', BOTH, 2, 'Depressurised Flight'),
-  item('Fuel Policy', BOTH, 2, 'Route Distance Limitations'),
-  item('Fuel Policy', BOTH, 2, 'Approach Allowance'),
 
   // System Reviews
   item('System Reviews', BOTH, 3, 'Electrical System - Reviewed and discussed'),
@@ -251,7 +239,7 @@ const items = [
   item('Loading and Restraint', BOTH, 3, 'When should cargo be refused carriage? Must freight have a consignment note or label? Is a manifest by itself suitable?', null, DISCUSSION),
   item('Loading and Restraint', BOTH, 3, 'When is a floor spreader required for cargo?', null, DISCUSSION),
   item('Loading and Restraint', BOTH, 3, 'What is heavy freight and when can it be carried?', null, DISCUSSION),
-  item('Loading and Restraint', BOTH, 3, 'Discuss a Dangerous Goods scenario requiring the use of 1D', null, DISCUSSION),
+  item('Loading and Restraint', BOTH, 3, 'Discuss a Dangerous Goods scenario requiring the use of FO9', null, DISCUSSION),
 
   // Line Training Discussion Items - Abnormal and Emergency
   item('Abnormal and Emergency', BOTH, 3, 'Under what circumstances may an aircraft be landed above the MLW? What should be considered in making this decision?', null, DISCUSSION),
@@ -276,13 +264,6 @@ const items = [
   item('Evacuation Procedures', BOTH, 3, "How and by whom is the 'Evacuation' command given?", null, DISCUSSION),
   item('Evacuation Procedures', BOTH, 3, "Describe each crew member's role in the event of an emergency evacuation.", null, DISCUSSION),
 
-  // Line Training Discussion Items - Fatigue Management
-  item('Fatigue Management', BOTH, 3, 'Where would you find company fatigue management limitations and restrictions?', null, DISCUSSION),
-  item('Fatigue Management', BOTH, 3, 'What is the maximum FDP can you conduct if you signed on at 0530 and are flying 3 sectors?', null, DISCUSSION),
-  item('Fatigue Management', BOTH, 3, 'If sleeping rest is provided, how many hours can you increase your duty by?', null, DISCUSSION),
-  item('Fatigue Management', BOTH, 3, 'If you had sleeping accommodation provided and you worked a 13hr duty, how many hours rest are you required to have?', null, DISCUSSION),
-  item('Fatigue Management', BOTH, 3, 'Describe what the maximum duty and maximum flight hours for 7, 14, 28 and 365 days', null, DISCUSSION),
-  item('Fatigue Management', BOTH, 3, 'When you sign on for a duty using AVSYS, what are you confirming?', null, DISCUSSION),
 ];
 
 module.exports = items;

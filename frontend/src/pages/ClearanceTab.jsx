@@ -10,6 +10,8 @@ import { DateInput } from '../components/DateInput';
 // paper form, so it's restricted tighter than the rest of this admin-only
 // page - HOTC/HOFO only, not Flight Ops Admin.
 function canSignClearance(user) {
+  // The Safety Manager arrives as HOTC (with this title) but cannot sign.
+  if (user.roleTitle === 'Safety Manager') return false;
   return user.role === 'HOTC' || user.role === 'HOFO';
 }
 

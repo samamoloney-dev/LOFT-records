@@ -310,7 +310,7 @@ export function FsStaff() {
     setError(null);
     try {
       if (editingId) {
-        await api.patch(`/api/users/${editingId}`, { name: form.name, role: form.role, fleets: form.fleets, arn: form.arn, checkAccess: form.checkAccess });
+        await api.patch(`/api/users/${editingId}`, { name: form.name, email: form.email.trim(), role: form.role, fleets: form.fleets, arn: form.arn, checkAccess: form.checkAccess });
       } else {
         const created = await api.post('/api/users', form);
         if (promoteCrewMemberId) {
@@ -393,7 +393,8 @@ export function FsStaff() {
                   looks like a login form's email/username field to the
                   browser's autofill heuristics. A nonstandard name defeats
                   that matching (same trick as the password field below). */}
-              <input type="email" name="new-staff-email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="off" required disabled={!!editingId} />
+              <input type="email" name="new-staff-email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="off" required />
+              {editingId && <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>This is also their login. Tell them if you change it.</div>}
             </div>
           </div>
           <div className="grid2">

@@ -25,6 +25,11 @@ describe('Safety Manager', () => {
     expect((await agent.delete(`/api/checks/${form}`)).status).toBe(403);
     expect((await agent.post(`/api/flights`).send({})).status).toBe(403);
     expect((await agent.post(`/api/ground-school/trainee/${crew}/complete`).send({})).status).toBe(403);
+    // Clearance forms are HOTC and HOFO only.
+    for (const path of [`/api/crew/${crew}/clearances`, `/api/trainees/${crew}/clearances`]) {
+      expect((await agent.post(path).send({ stage: 'LINE_TRAINING' })).status).toBe(403);
+      expect((await agent.delete(`${path}/${crew}`)).status).toBe(403);
+    }
     // Still an administrator: the form's date can be corrected.
     expect((await agent.patch(`/api/checks/${form}/date`).send({ date: '2026-12-11' })).status).not.toBe(403);
   });

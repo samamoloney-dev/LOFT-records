@@ -201,6 +201,7 @@ router.post('/', requireRole(...ADMIN_ROLES), async (req, res) => {
 
 const updateSchema = z.object({
   name: z.string().min(1).optional(),
+  email: z.string().trim().email().optional(),
   // TRAINEE stays valid here too, same reason as createSchema above.
   role: z.enum([
     'HOTC', 'HOFO', 'SAFETY_MANAGER', 'FLIGHT_OPS_ADMIN', 'ALTERNATE', 'EXAMINER',
@@ -211,7 +212,7 @@ const updateSchema = z.object({
   checkAccess: checkAccessSchema,
 });
 
-const COLUMN_MAP = { name: 'name', role: 'role', fleets: 'fleets', arn: 'arn', checkAccess: 'check_access' };
+const COLUMN_MAP = { name: 'name', email: 'email', role: 'role', fleets: 'fleets', arn: 'arn', checkAccess: 'check_access' };
 const CAST_MAP = { checkAccess: '::check_access_type[]', fleets: '::fleet[]' };
 
 router.patch('/:id', requireRole(...ADMIN_ROLES), async (req, res) => {
@@ -237,6 +238,19 @@ router.patch('/:id', requireRole(...ADMIN_ROLES), async (req, res) => {
     if (TOP_ROLES_STORED.includes(parsed.data.role) || TOP_ROLES_STORED.includes(current[0]?.role)) {
       return res.status(403).json({ error: 'Only HOTC or HOFO can give, change or remove the HOTC, HOFO and Safety Manager roles' });
     }
+  }
+
+  // Same rule as roles: only HOTC/HOFO change the email on a HOTC, HOFO or
+  // Safety Manager account.
+  if (parsed.data.email !== undefined && !isTopRoleHolder(req.user)) {
+    const { rows: current } = await pool.query('SELECT role FROM users WHERE id = $1', [req.params.id]);
+    if (TOP_ROLES_STORED.includes(current[0]?.role)) {
+      return res.status(403).json({ error: 'Only HOTC or HOFO can change the email on a HOTC, HOFO or Safety Manager account' });
+    }
+  }
+  if (parsed.data.email !== undefined) {
+    const { rows: taken } = await pool.query('SELECT 1 FROM users WHERE lower(email) = lower($1) AND id <> $2', [parsed.data.email, req.params.id]);
+    if (taken.length > 0) return res.status(409).json({ error: 'Another staff member already uses that email' });
   }
 
   const entries = Object.entries(parsed.data);

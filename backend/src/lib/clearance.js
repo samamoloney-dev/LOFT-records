@@ -9,8 +9,10 @@ const CA_CLEARANCE_STAGES = ['GROUND_SCHOOL', 'LINE_TRAINING', 'CA_TRAINER', 'CA
 // tighter than the general admin gate, since this is meant to mirror an
 // actual FSM/HOFO signature on the paper form (SA 586 pilots / SA 539
 // cabin attendants).
+// realRole, so the Safety Manager (who otherwise has HOTC's access) is not one.
 function isClearanceSigner(user) {
-  return user.role === 'HOTC' || user.role === 'HOFO';
+  const role = user.realRole || user.role;
+  return role === 'HOTC' || role === 'HOFO';
 }
 
 module.exports = { PILOT_CLEARANCE_STAGES, CA_CLEARANCE_STAGES, isClearanceSigner };
